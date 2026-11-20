@@ -38,11 +38,27 @@ Every Mokuri element is a JavaScript object with this shape:
 
 Every `zone` value in a path MUST reference an `id` that exists in `colorZones`.
 
+### Normalized source coordinates
+
+When uniformly shrinking imported artwork's coordinates, set the optional
+element-level `effectScale` to that scale factor (a finite positive number;
+default `1`). For example, artwork reduced from a 1000-unit silhouette to
+240 units uses `effectScale: 0.24`. This scales synthetic Carve-view outlines
+and Print's edge pooling, path variation, and displacement texture. It does
+not resize the element, authored stroke widths, user carving, or Block Plan
+geometry. Forge preserves this metadata through library backups and exports.
+
+Do not compensate for oversized print effects by simplifying away useful
+geometry or changing a shipped viewBox: changing coordinates also changes
+existing compositions and their element-local carve strokes.
+
 ---
 
 ## 2. The Accumulation Rule (Critical)
 
-This is the single most important rule. Every carve level MUST include ALL paths from the level before it, plus new additions:
+This is the single most important rule. With the default **cumulative**
+representation, every carve level MUST include ALL paths from the level before
+it, plus new additions:
 
 ```
 block  = { base fills }
@@ -53,6 +69,32 @@ detail = { ALL of shape } + { new fine detail strokes/fills }
 In other words: **block ⊂ shape ⊂ detail**.
 
 If you remove a path at a higher level, that carved area disappears — the element breaks visually. Paths from lower levels are carried forward **verbatim** (identical `d`, `type`, `zone`, `strokeWidth`).
+
+**Forge exports use `carveLevelMode: 'delta'`.** In this representation each
+array contains only that level's additions; the workspace, print renderer, and
+Block Plan accumulate the levels. Do not copy lower-level paths into a delta
+export. A complete Block silhouette can use `fillRule: 'evenodd'` to preserve
+internal openings.
+
+For traced artwork, prepare structural color planes without the optional fine
+details before tracing Shape. Leftover vein/grain holes or antialiased color
+fringes can expose the underlying Block color and make Detail appear early.
+Trace those details separately for Detail; retain genuine silhouette openings.
+Check generated anatomy before tracing. If different semantic parts share a
+source color, separate them explicitly rather than assuming a color equals a
+zone. Keep the original PNG and record any source corrections with the editable
+Forge backup.
+
+Do not classify small enclosed color regions as Detail solely by size. A dark
+perimeter can surround a narrow structural stem, pinna, or young frond. Check
+the neighboring structural colors and preserve those parts in Block/Shape.
+
+For narrow structural planes such as an edge-on fin, excessive antialias
+fringe removal can erase the interior seeds used to backfill Detail. Compare
+the clean Shape source with the original and retain the whole fin plane,
+not isolated color islands. Keep shoreline inlets, cloud slits, and gaps
+between tree trunks transparent at every level; do not bake water or sky
+into a reusable land or weather element.
 
 ### Block Level Rules
 - **Fills ONLY** — no strokes at block level, ever.
@@ -73,8 +115,9 @@ If you remove a path at a higher level, that carved area disappears — the elem
 - Tiny accent fills (buds, dots, stamens) also appear here.
 
 ### Quick Accumulation Check
-Path counts should always increase: block < shape < detail.
+For cumulative definitions, path counts should increase: block < shape < detail.
 A typical well-designed element: block 3–9, shape 5–11, detail 8–16.
+For delta definitions, compare the accumulated paths, not each array's length.
 
 ---
 

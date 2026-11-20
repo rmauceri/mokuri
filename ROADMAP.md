@@ -1,5 +1,137 @@
 # Mokuri — Roadmap
 
+## Pacific Northwest Style — Development Preview
+
+The unreleased **PNW** style covers coast, temperate rainforest, and the
+Cascades with thirty-five Forge-authored elements. The original pilot includes
+Douglas-fir, sword fern, Chinook salmon, orca, Cascade peak, and driftwood root.
+Batch 1 adds Western Redcedar, Pacific Madrone, Bigleaf Maple Bough, Coastal
+Headland, Basalt Sea Stack, and Mossy Nurse Log. Batch 2 adds Salal with Berries,
+Oregon Grape, Western Trillium, Chanterelle Cluster, Bull Kelp, and Ochre Sea Star.
+Each has a complete Block
+silhouette, structural Shape planes, optional Detail accents, and independently
+inkable semantic zones. The palette set remains Rainforest, Salish Sea, Cascade
+Dawn, and Autumn River.
+
+On a development host or local file, enable development styles with
+**Ctrl+Shift+X** (or long-press the Mokuri brand), then choose **PNW** from the
+creative style dropdown above the elements. The picker shows the selected
+style and a small down arrow; its in-page menu supports mouse, touch, pen,
+and keyboard navigation without rebuilding the element library on open.
+PNW Workshop presets have been removed for internal testing, pending
+hand-curated compositions. Blank, other styles' presets, and saved
+compositions are unchanged.
+
+The earlier nine PNW compositions remain in the archived authoring bundles,
+not the Workshop. In those references, the three single-subject motifs and
+Spring Understory separate into two ink blocks and one Paper Reveal guide.
+Rainforest Ridgeline proposes five element-ink blocks plus an optional
+atmosphere block. Proofs and 5x7 Hanshita masters are retained with the authoring
+assets. At 5x7, the original pilot's physical analysis flags small regions
+down to approximately 0.78 mm on the orca,
+0.21 mm on the salmon, and 0.09 mm on the vista's firs. Salmon fin rays and
+fir detail need simplification or enlargement before practical small-block
+carving; automated region checks do not certify narrow bridges.
+
+This is a development preview for visual and practical carving review, not a released pack
+or a guarantee of hand-carveability at every size. Inspect small features at
+the intended physical size; atmosphere mist bands remain guide-only in Block Plan. Source
+PNGs, prompts, separation settings, traced SVGs, and the editable
+`pnw-forge-backup.json` are retained locally in `dev/generated/pnw-pilot/`
+(ignored authoring assets, not runtime dependencies).
+
+Batch 1 authoring assets are retained separately in
+`dev/generated/pnw-expansion/batch-1/`, including selected and rejected sources,
+structural and Detail separations, native Forge traces, and
+`pnw-batch1-forge-backup.json`. Shape planes are traced with fine details
+backfilled so veins and grain do not appear before Detail is selected.
+The new trees' fine branches, maple veins, and nurse log's narrow lower bridge
+still need physical-size inspection and, where necessary, simplification or
+enlargement before hand carving.
+
+The Batch 1 review bundle includes nine native prints, physical proposals at
+4x6, 5x7, and 8x10, and 5x7 Hanshita masters. At the supplied 5x7 placements,
+small-region analysis still flags cedar regions down to about 0.32 mm and nurse
+log details down to 0.16 mm. **Madrone Light** has two small-region warnings at
+5x7 and none at 8x10; its fine branch joins still need manual inspection.
+Basalt Sea Stack's pale ledges remain ink unless explicitly assigned Paper Reveal.
+
+Batch 2 authoring assets are retained in
+`dev/generated/pnw-expansion/batch-2/`, including the editable
+`pnw-batch2-forge-backup.json`. The forest-floor and intertidal subjects extend
+small-motif composition without changing the existing twelve elements or four
+palettes. Source preparation corrects the trillium's extra generated leaf,
+separates kelp's shared source ink into independently editable blade and stipe
+zones, and removes incidental outlines. Fine veins and mushroom ridges are
+kept in Detail rather than leaving holes in Shape planes.
+
+Batch 2 includes nine native prints, 4x6/5x7/8x10 physical references, and
+37 Hanshita SVGs for the supplied 5x7 compositions. At 5x7, salal details are
+flagged down to approximately 0.16 mm; trillium details to 0.43 mm; mushroom
+ridges and kelp details to 0.32 mm. The sea star has no small-region warnings at
+these three sizes, and Oregon grape has none at 8x10, but narrow joins and
+tapers still need manual inspection. For small physical salal prints, start
+with Shape and add selected veins rather than assuming all digital Detail is
+hand-carveable.
+
+The refinement pass adds Bigleaf Maple Twig, Salal Sprig, Trillium in Profile,
+Single Chanterelle, Sword Fern Clump, Banana Slug, Woodland Mouse, Bull Kelp
+Ribbons, Old-growth Redcedar, and Madrone Trunk and Bough. These emphasize
+different growth gestures and useful framing forms rather than scaled or
+mirrored copies. Source corrections, native traces, and the editable
+`pnw-batch3-forge-backup.json` are retained in
+`dev/generated/pnw-expansion/batch-3/`.
+
+The curated picker now features 30 PNW elements and 17 shared core elements,
+including distant mountains, pine treeline, bare branch, shore waves, rocky
+rapids, waterfall, cloud bank, moon, snow, swallow, and dragonfly. Core geometry
+and ownership are unchanged. The original orca, sea star, cedar, madrone, and
+kelp remain in **Browse All** and existing compositions; the original eighteen
+definitions and all four palettes are preserved. No new starters are added
+in the refinement pass.
+
+Refinement references include ten native prints, thirty physical-size
+separations, and 39 ink-only Hanshita masters for the supplied 5x7 placements.
+At 5x7, the fern clump and old-growth cedar still flag 65 and 66 small regions
+respectively, down to about 0.16 mm. Begin with Shape for small physical blocks
+and add selected detail. The slug has no small-region warnings at these sizes,
+but its feelers and foot edge still require manual inspection.
+
+The scene-building expansion adds Coho Overhead, Sockeye Rising, Basalt Shore
+Shelf, Gravel Beach Curve, Low Marine Cloudbank, Ridge Fog, and Towering
+Douglas-firs. The salmon provide dorsal and rising-side perspectives with
+independently inkable body, fin/head, and pale-flank planes. The shoreline
+fragments leave water transparent; the two low weather forms can overlap
+separate hills or trunks. The fir stand uses five unequal trees with long
+exposed boles and a separately inkable receding tree.
+
+These are ordinary carved and inked elements, not new atmosphere effects.
+In particular, **Ridge Fog is ink geometry in Block Plan**, unlike the
+guide-only atmosphere mist bands. Its pale ink is not automatically Paper
+Reveal. Two temporary layering studies exercise the shore joins and fog
+overlap; they are not added as starters. All earlier twenty-eight definitions
+and four palettes are preserved. Native traces and the editable
+`pnw-batch4-forge-backup.json` are retained in
+`dev/generated/pnw-expansion/batch-4/`.
+
+The scene-building references include nine native prints, twenty-seven
+physical-size separations, and 36 Hanshita masters for the supplied 5x7
+placements, including one optional atmosphere block per layering study.
+At 5x7, the coho and fir stand flag 60 and 27 small regions respectively,
+down to about 0.16 mm. Ridge Fog flags one region at 5x7 and none at 8x10;
+its tips and joins still require inspection. Prefer Shape or selective
+simplification for small hand-carved salmon, rocky fissures, and tree
+branches. The fir stand remains a stylized framing experiment rather than
+a guarantee of small-block carveability.
+
+All PNW elements preserve their source-to-authoring scale as `effectScale`, so
+normalizing the SVG coordinates does not magnify synthetic carve outlines or
+print distortion. Existing placements, carve strokes, and Block Plan geometry
+are unchanged. Pooled print edges now follow each zone's bokashi fade instead
+of leaving a solid contour at the faded end. Batches 1 and 2, the refinement,
+and the scene-building expansion change assets and pack content only; they do
+not change the print engine, app shell, or Block Plan engine.
+
 ## Block Plan Production Integration 🚧
 
 The dev harness has graduated into the first production integration milestone.
@@ -298,7 +430,7 @@ Transforms style packs from content filters into distinct creative contexts that
 - **Element tag system**: 17-tag vocabulary (`landscape`, `flora`, `fauna`, `water`, `structural`, `atmospheric`, `vessel`, `minimal`, `organic`, `geometric`, `figure`, `intimate`, `seasonal-spring/autumn/winter`, `decorative`, `signing`) applied to all 112 elements. Tags describe what the element *is* and what creative contexts it suits.
 - **Pack affinity**: Each pack declares `affinity: [...]` — tags it's drawn to. `getAffinityElements(packId, allElements)` computes `{ featured, rest }` by tag overlap (2+ threshold). Elements with more matching tags rank higher. Scales automatically as elements are added.
 - **Single active style**: `STATE.activeStyle` (string) replaces old `STATE.activePacks` (Set). One pack sets the creative context at a time. Core Mokuri (landscape/nature) is a first-class style, not "everything."
-- **Style selector**: Chips at top of Elements panel. Status bar badge shows current style.
+- **Style selector**: Compact dropdown above the elements, showing the current style and a down arrow. An immediately revealed, prebuilt in-page menu supports mouse, touch, pen, arrow keys, Home/End, and first-letter navigation. Escape, Tab, and outside input dismiss it; a dismissing canvas tap does not start a gesture. Portrait layouts keep the picker above the two-row element shelf, with a scrollable menu inside the panel.
 - **Two-tier element picker**: Featured section (pack's own elements + affinity-matched core elements) sorted by category size. "All Elements ▶" collapsible accordion below — nothing hidden, just prioritized.
 - **Palette & prompt filtering**: Inking Workbench shows active style palettes + core. Workshop prompts from active style + core only.
 - **Smart defaults**: Switching styles auto-selects pack's first palette. Non-destructive — elements already placed stay.

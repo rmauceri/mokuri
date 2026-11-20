@@ -971,6 +971,7 @@ button.sm { padding: 3px 8px; font-size: 11px; }
                   <option value="kacho-e">kacho-e</option>
                   <option value="moribana">moribana</option>
                   <option value="tsukiyo">tsukiyo</option>
+                  <option value="pnw">pnw</option>
                 </select>
               </div>
               <div>
@@ -1103,6 +1104,7 @@ button.sm { padding: 3px 8px; font-size: 11px; }
 <script src="../assets/figures-elements.js"></script>
 <script src="../assets/kacho-elements.js"></script>
 <script src="../assets/moribana-elements.js"></script>
+<script src="../assets/pnw-elements.js"></script>
 
 <!-- Collect all pack arrays into window before IIFE seals scope -->
 <script>
@@ -1117,6 +1119,7 @@ window._FORGE_PACKS = [];
   ['MOKURI_FIGURES_ELEMENTS', 'Figures'],
   ['MOKURI_KACHOE_ELEMENTS', 'Kacho-e'],
   ['MOKURI_MORIBANA_ELEMENTS', 'Moribana'],
+  ['MOKURI_PNW_ELEMENTS', 'Pacific Northwest'],
 ].forEach(function(entry) {
   try {
     var arr = eval(entry[0]);
@@ -1157,6 +1160,7 @@ const STATE = {
   elementName: '',
   category: 'flora',
   suggestedLayer: 'midground',
+  effectScale: 1,
   viewBoxW: 160,
   viewBoxH: 160,
   selectedTags: new Set(),
@@ -1395,6 +1399,7 @@ function _makeLibraryEntry(id) {
       name: STATE.elementName || '',
       category: STATE.category || 'flora',
       suggestedLayer: STATE.suggestedLayer || 'midground',
+      effectScale: STATE.effectScale,
       pack: $('el-pack') ? $('el-pack').value : 'core',
       tags: Array.from(STATE.selectedTags),
     },
@@ -1421,6 +1426,7 @@ function _createAndActivateBlankEntry() {
   STATE.elementName = '';
   STATE.category = 'flora';
   STATE.suggestedLayer = 'midground';
+  STATE.effectScale = 1;
   STATE.selectedTags = new Set();
   STATE.undoStack = [];
   STATE.redoStack = [];
@@ -1464,6 +1470,7 @@ function _applyLibraryEntry(entry) {
   STATE.elementName = entry.meta.name || '';
   STATE.category = entry.meta.category || 'flora';
   STATE.suggestedLayer = entry.meta.suggestedLayer || 'midground';
+  STATE.effectScale = entry.meta.effectScale ?? 1;
   STATE.selectedTags = new Set(Array.isArray(entry.meta.tags) ? entry.meta.tags : []);
   STATE.viewBoxX = entry.viewBoxX || 0;
   STATE.viewBoxY = entry.viewBoxY || 0;
@@ -2724,6 +2731,7 @@ function buildStateFromSvgZones(zones, sourceW, sourceH) {
 
   pushUndo('svgImport');
   STATE.paths = [[], [], []];
+  STATE.effectScale = 1;
 
   // First pass: find the largest fill path BEFORE subpath splitting for silhouette.
   // Multi-subpath d strings preserve intentional holes (e.g., crane legs).
@@ -3153,6 +3161,7 @@ function createPathElement(pathObj, dimmed) {
 function pushUndo(action) {
   STATE.undoStack.push({
     action,
+    effectScale: STATE.effectScale,
     paths: JSON.parse(JSON.stringify(STATE.paths)),
     zones: JSON.parse(JSON.stringify(STATE.zones)),
     activeZoneIndex: STATE.activeZoneIndex,
@@ -3165,11 +3174,13 @@ function undo() {
   if (STATE.undoStack.length === 0) return;
   STATE.redoStack.push({
     action: 'redo',
+    effectScale: STATE.effectScale,
     paths: JSON.parse(JSON.stringify(STATE.paths)),
     zones: JSON.parse(JSON.stringify(STATE.zones)),
     activeZoneIndex: STATE.activeZoneIndex,
   });
   const snap = STATE.undoStack.pop();
+  STATE.effectScale = snap.effectScale;
   STATE.paths = snap.paths;
   STATE.zones = snap.zones;
   STATE.activeZoneIndex = snap.activeZoneIndex;
@@ -3187,11 +3198,13 @@ function redo() {
   if (STATE.redoStack.length === 0) return;
   STATE.undoStack.push({
     action: 'undo',
+    effectScale: STATE.effectScale,
     paths: JSON.parse(JSON.stringify(STATE.paths)),
     zones: JSON.parse(JSON.stringify(STATE.zones)),
     activeZoneIndex: STATE.activeZoneIndex,
   });
   const snap = STATE.redoStack.pop();
+  STATE.effectScale = snap.effectScale;
   STATE.paths = snap.paths;
   STATE.zones = snap.zones;
   STATE.activeZoneIndex = snap.activeZoneIndex;
@@ -3369,6 +3382,7 @@ function buildElementDefinition() {
   if (tags.length) el.tags = tags;
   el.viewBox = `${STATE.viewBoxX || 0} ${STATE.viewBoxY || 0} ${STATE.viewBoxW} ${STATE.viewBoxH}`;
   el.suggestedLayer = $('el-layer').value;
+  if (STATE.effectScale !== 1) el.effectScale = STATE.effectScale;
   el.colorZones = STATE.zones.map(z => ({ id: z.id, defaultPaletteSlot: z.defaultPaletteSlot }))
     .sort((a, b) => a.defaultPaletteSlot - b.defaultPaletteSlot);
 
@@ -3498,6 +3512,9 @@ function formatElementJS(el) {
   }
   js += `${indent}viewBox: '${el.viewBox}',\n`;
   js += `${indent}suggestedLayer: '${el.suggestedLayer}',\n`;
+  if (el.effectScale !== undefined) {
+    js += `${indent}effectScale: ${el.effectScale},\n`;
+  }
   if (el.carveLevelMode) {
     js += `${indent}carveLevelMode: '${el.carveLevelMode}',\n`;
   }
@@ -3565,6 +3582,7 @@ function importElement(el) {
   $('el-name').value = el.name || '';
   if (el.category) $('el-category').value = el.category;
   if (el.suggestedLayer) $('el-layer').value = el.suggestedLayer;
+  STATE.effectScale = el.effectScale ?? 1;
   $('el-pack').value = el.pack || 'core';
   STATE.selectedTags = new Set(Array.isArray(el.tags) ? el.tags : []);
   renderTagChips();

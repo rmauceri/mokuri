@@ -1,6 +1,6 @@
 // Mokuri Studio — Service Worker (cache-first with background update)
-// KEEP IN SYNC with MOKURI_VERSION in index.html (mokuri-v112 → 1.12)
-const CACHE_NAME = 'mokuri-v113';
+// KEEP IN SYNC with MOKURI_VERSION in index.html (mokuri-v114 → 1.14)
+const CACHE_NAME = 'mokuri-v114';
 const APP_SHELL = [
   './',
   './index.html',
@@ -23,6 +23,8 @@ const APP_SHELL = [
   './assets/kacho-pack.js',
   './assets/moribana-elements.js',
   './assets/moribana-pack.js',
+  './assets/pnw-elements.js',
+  './assets/pnw-pack.js',
   './assets/test-elements.js',
   './assets/test-pack.js',
   './assets/icon-192.png',

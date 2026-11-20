@@ -6,7 +6,7 @@
 const PrintEngine = (() => {
 
   // Caches — deterministic data that never changes between prints
-  const _perturbCache = new Map();   // key: `${elemSeed}|${perturbAmt}|${callIdx}` → perturbed d string
+  const _perturbCache = new Map();   // key: seed + amount + source path → perturbed d string
   const _paperTextureCache = new Map(); // key: `${paperTypeId}:${w}:${h}` → ImageData
 
   // ============================================================
@@ -223,21 +223,17 @@ const PrintEngine = (() => {
     // Hanko get a gentler filter — stamps are applied separately with more control
     const wobble = T('wobbleScale') * (inkLoad.turbScale / 3.5);
     const hankoTurbScale = Math.max(1, wobble * 0.3);
+    const wobbleFilter = (id, effectScale, isHanko) => `
+      <filter id="${id}" x="-5%" y="-5%" width="110%" height="110%"
+              color-interpolation-filters="sRGB">
+        <feTurbulence type="turbulence" baseFrequency="${(isHanko ? 0.03 : 0.04) / effectScale}" numOctaves="${isHanko ? 2 : 3}"
+                      seed="${isHanko ? seed + 7 : seed}" result="noise"/>
+        <feDisplacementMap in="SourceGraphic" in2="noise" scale="${(isHanko ? hankoTurbScale : wobble) * effectScale}"
+                          xChannelSelector="R" yChannelSelector="G"/>
+      </filter>`;
     const defs = `<defs>
-      <filter id="wobble" x="-5%" y="-5%" width="110%" height="110%"
-              color-interpolation-filters="sRGB">
-        <feTurbulence type="turbulence" baseFrequency="0.04" numOctaves="3"
-                      seed="${seed}" result="noise"/>
-        <feDisplacementMap in="SourceGraphic" in2="noise" scale="${wobble}"
-                          xChannelSelector="R" yChannelSelector="G"/>
-      </filter>
-      <filter id="wobble-hanko" x="-5%" y="-5%" width="110%" height="110%"
-              color-interpolation-filters="sRGB">
-        <feTurbulence type="turbulence" baseFrequency="0.03" numOctaves="2"
-                      seed="${seed + 7}" result="noise"/>
-        <feDisplacementMap in="SourceGraphic" in2="noise" scale="${hankoTurbScale}"
-                          xChannelSelector="R" yChannelSelector="G"/>
-      </filter>
+      ${wobbleFilter('wobble', 1, false)}
+      ${wobbleFilter('wobble-hanko', 1, true)}
     </defs>`;
 
     let svgContent = '';
@@ -429,11 +425,12 @@ const PrintEngine = (() => {
       // Procedural variation — seeded per element instance
       // Uses coordinate-value-based noise so concentric paths stay aligned
       const isHanko = def.hanko;
-      const perturbAmt = isHanko ? 0.06 : (isBlock ? T('blockPerturb') : (el.carveLevel === 1 ? T('shapePerturb') : T('detailPerturb')));
+      // Normalized artwork retains source-sized effects without changing its layout or carve strokes.
+      const effectScale = def.effectScale ?? 1;
+      const perturbAmt = (isHanko ? 0.06 : (isBlock ? T('blockPerturb') : (el.carveLevel === 1 ? T('shapePerturb') : T('detailPerturb')))) * effectScale;
       const elemSeed = el.variationSeed || el.id * 31;
-      let _pIdx = 0;
       const perturb = (d) => {
-        const key = `${elemSeed}|${perturbAmt.toFixed(1)}|${_pIdx++}`;
+        const key = `${elemSeed}|${perturbAmt}|${d}`;
         if (_perturbCache.has(key)) return _perturbCache.get(key);
         const result = perturbPath(d, perturbAmt, elemSeed);
         _perturbCache.set(key, result);
@@ -453,7 +450,11 @@ const PrintEngine = (() => {
         : `translate(${el.x + misX},${el.y + misY}) rotate(${el.rotation}) scale(${el.scaleX},${el.scaleY})`;
       const inner = `translate(${offX},${offY})`;
 
-      const wobbleId = isHanko ? 'wobble-hanko' : 'wobble';
+      let wobbleId = isHanko ? 'wobble-hanko' : 'wobble';
+      if (effectScale !== 1) {
+        wobbleId += `-${el.id}`;
+        bokashiDefs += wobbleFilter(wobbleId, effectScale, isHanko);
+      }
       const elClipId = `pe-clip-${el.id}`;
       bokashiDefs += `<clipPath id="${elClipId}"><rect x="${vb[0]}" y="${vb[1]}" width="${vb[2]}" height="${vb[3]}"/></clipPath>`;
       svgContent += `<g transform="${xform}" filter="url(#${wobbleId})"><g transform="${inner}" clip-path="url(#${elClipId})">`;
@@ -472,14 +473,13 @@ const PrintEngine = (() => {
         return ov || (z ? palette.colors[z.defaultPaletteSlot % palette.colors.length] : palette.colors[0]);
       };
 
-      // Bokashi fill — returns solid color or gradient URL
-      const zoneFillAttr = (zoneId) => {
+      // Fills and pooled edges must fade together under bokashi.
+      const zonePaintAttr = (zoneId, col = zoneColor(zoneId)) => {
         const bokDir = el.zoneBokashi && el.zoneBokashi[zoneId];
-        if (!bokDir) return zoneColor(zoneId);
+        if (!bokDir) return col;
         const gid = `bg${bokashiCount++}`;
         const dirs = { up: [0.5,1,0.5,0], down: [0.5,0,0.5,1], left: [1,0.5,0,0.5], right: [0,0.5,1,0.5] };
         const [x1,y1,x2,y2] = dirs[bokDir] || dirs.down;
-        const col = zoneColor(zoneId);
         bokashiDefs += `<linearGradient id="${gid}" gradientUnits="objectBoundingBox" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}">
           <stop offset="0%" stop-color="${col}" stop-opacity="1"/>
           <stop offset="100%" stop-color="${col}" stop-opacity="0.08"/>
@@ -494,12 +494,13 @@ const PrintEngine = (() => {
         fillPaths.forEach(p => {
           if (p.type !== 'fill') return;
           const col = zoneColor(p.zone);
-          const fill = zoneFillAttr(p.zone);
+          const fill = zonePaintAttr(p.zone);
           const pd = perturb(p.d);
           const isCharZone = isHanko && p.zone === 'char';
           const fr = p.fillRule ? ` fill-rule="${p.fillRule}"` : '';
           if (!isCharZone && !skipEdge) {
-            svgContent += `<path d="${pd}" fill="none" stroke="${darken(col, 0.35)}" stroke-width="${edgeWeight}" stroke-linejoin="round" stroke-opacity="${edgeOpacity.toFixed(2)}"/>`;
+            const edge = zonePaintAttr(p.zone, darken(col, 0.35));
+            svgContent += `<path d="${pd}" fill="none" stroke="${edge}" stroke-width="${edgeWeight * effectScale}" stroke-linejoin="round" stroke-opacity="${edgeOpacity.toFixed(2)}"/>`;
           }
           svgContent += `<path d="${pd}" fill="${fill}"${fr} fill-opacity="${isCharZone ? '0.95' : inkOpacity.toFixed(2)}" stroke="none"/>`;
         });
@@ -514,12 +515,13 @@ const PrintEngine = (() => {
           const pd = perturb(p.d);
           const isCharZone = isHanko && p.zone === 'char';
           if (p.type === 'fill') {
-            const fill = zoneFillAttr(p.zone);
+            const fill = zonePaintAttr(p.zone);
             const fr = p.fillRule ? ` fill-rule="${p.fillRule}"` : '';
             if (isCharZone) {
               svgContent += `<path d="${pd}" fill="${fill}"${fr} fill-opacity="0.95" stroke="none"/>`;
             } else {
-              svgContent += `<path d="${pd}" fill="${fill}"${fr} fill-opacity="${inkOpacity.toFixed(2)}" stroke="${darken(col, 0.3)}" stroke-width="0.8" stroke-opacity="${(0.4 * inkLoad.edgeMul).toFixed(2)}" stroke-linejoin="round"/>`;
+              const edge = zonePaintAttr(p.zone, darken(col, 0.3));
+              svgContent += `<path d="${pd}" fill="${fill}"${fr} fill-opacity="${inkOpacity.toFixed(2)}" stroke="${edge}" stroke-width="${0.8 * effectScale}" stroke-opacity="${(0.4 * inkLoad.edgeMul).toFixed(2)}" stroke-linejoin="round"/>`;
             }
           } else if (p.type === 'stroke') {
             // Hanko strokes are carved-away lines — reveal paper, not ink
@@ -975,7 +977,7 @@ const PrintEngine = (() => {
       const drew = await drawSvgImpression(ctx, svgStr, w, h, impOpacity);
       if (!drew) {
         console.warn('Print: SVG filters rendered blank — retrying without wobble filter');
-        const simpleSvg = svgStr.replace(/ filter="url\(#wobble(?:-hanko)?\)"/g, '');
+        const simpleSvg = svgStr.replace(/ filter="url\(#wobble(?:-[\w.-]+)?\)"/g, '');
         const drewRetry = await drawSvgImpression(ctx, simpleSvg, w, h, impOpacity);
         if (!drewRetry) {
           throw new Error('SVG render failed — blank canvas on both attempts');

@@ -422,38 +422,85 @@ body:not(.ios-device) .element-thumb { touch-action: none; }
 .palette-swatch:hover { transform: scale(1.1); }
 .palette-swatch.active { border-color: var(--text); }
 
-/* Pack picker chips */
+/* Creative style picker */
 .style-selector {
+  position: relative;
   display: flex;
-  gap: 2px;
+  flex-shrink: 0;
+  align-items: center;
   padding: 6px 10px;
   border-bottom: 1px solid var(--panel-border);
   background: rgba(0,0,0,0.04);
 }
-.style-chip {
-  flex: 1;
-  padding: 4px 2px;
-  font-size: 10px;
-  white-space: nowrap;
-  border-radius: 4px;
-  border: 1px solid transparent;
-  background: none;
-  color: var(--text-muted);
-  cursor: pointer;
-  opacity: 0.5;
-  transition: opacity 0.15s, border-color 0.15s, background 0.15s;
-  text-align: center;
-  line-height: 1.3;
-}
-.style-chip:hover { opacity: 0.8; }
-.style-chip.active {
-  opacity: 1;
-  border-color: var(--accent);
-  background: rgba(139, 115, 85, 0.1);
-  color: var(--text);
+.style-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  padding: 5px 4px;
+  font: inherit;
+  font-size: 11px;
   font-weight: 600;
+  text-align: left;
+  border-radius: 4px;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+  touch-action: manipulation;
 }
-.style-chip-icon { font-size: 12px; margin-right: 2px; }
+.style-toggle:hover, .style-option:hover { background: var(--selection); }
+.style-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+#style-current {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.style-selector-chevron {
+  font-size: 9px;
+  color: var(--text-muted);
+  pointer-events: none;
+}
+.style-toggle[aria-expanded="true"] .style-selector-chevron { transform: rotate(180deg); }
+.style-menu {
+  position: absolute;
+  top: 100%;
+  left: 8px;
+  right: 8px;
+  z-index: 20;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  background: var(--panel-bg);
+  border: 1px solid var(--panel-border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+.style-option {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 40px;
+  padding: 8px;
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  overflow-wrap: anywhere;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+}
+.style-option::before { content: '✓'; visibility: hidden; flex: 0 0 12px; }
+.style-option[aria-checked="true"] { font-weight: 600; }
+.style-option[aria-checked="true"]::before { visibility: visible; }
+.style-option:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .zone-selector { min-height: 0; }
 .zone-selector:empty { display: none; }
 
@@ -3305,11 +3352,11 @@ body.bp-printing #block-plan-print-root {
   /* Main layout: stack vertically instead of side-by-side */
   .main { flex-direction: column; }
 
-  /* --- Element Panel → Horizontal Shelf (top, ~140px) --- */
+  /* --- Element Panel → Horizontal Shelf with style picker --- */
   .panel {
     width: 100% !important;
-    height: 156px;
-    max-height: 156px;
+    height: auto;
+    max-height: 188px;
     border-right: none;
     border-bottom: 1px solid var(--panel-border);
     transition: max-height 0.3s cubic-bezier(0.4, 0, 0.2, 1),
@@ -3324,34 +3371,21 @@ body.bp-printing #block-plan-print-root {
   }
   .panel-inner {
     width: 100%;
-    flex-direction: row;
-    height: 156px;
+    flex-direction: column;
+    height: auto;
   }
   .panel-header { display: none; }
 
-  /* Style selector: fixed left column with vertical chips */
+  /* Keep the selector above the two-row element shelf. */
   .style-selector {
-    flex-shrink: 0;
-    flex-direction: column;
-    width: 52px;
-    padding: 4px 3px;
-    gap: 2px;
-    border-bottom: none;
-    border-right: 1px solid var(--panel-border);
-    overflow-y: auto;
-    overflow-x: hidden;
-    background: rgba(0,0,0,0.04);
+    height: 32px;
+    padding: 3px 8px;
   }
-  .style-chip {
-    padding: 3px 2px;
-    font-size: 9px;
-    line-height: 1.2;
-  }
-  .style-chip-icon { display: block; font-size: 14px; margin-right: 0; margin-bottom: 1px; }
 
   /* Scroll area: horizontal 2-row shelf */
   .panel-scroll {
-    flex: 1;
+    flex: 0 0 156px;
+    min-height: 0;
     overflow-x: auto;
     overflow-y: hidden;
     padding: 6px 8px;
@@ -3359,7 +3393,7 @@ body.bp-printing #block-plan-print-root {
     flex-direction: row;
     align-items: flex-start;
     gap: 8px;
-    height: 144px;
+    height: 156px;
     -webkit-overflow-scrolling: touch;
     touch-action: pan-x;
   }
@@ -3797,7 +3831,14 @@ body.bp-printing #block-plan-print-root {
     <div class="panel open" id="panel">
       <div class="panel-inner">
         <div class="panel-header">Elements</div>
-        <div class="style-selector" id="style-selector"></div>
+        <div class="style-selector" id="style-selector">
+          <button class="style-toggle" id="style-toggle" type="button" aria-label="Creative style"
+                  aria-haspopup="menu" aria-expanded="false" aria-controls="style-menu">
+            <span id="style-current"></span>
+            <span class="style-selector-chevron" aria-hidden="true">▼</span>
+          </button>
+          <div class="style-menu" id="style-menu" role="menu" aria-label="Creative styles" hidden></div>
+        </div>
         <div class="panel-scroll" id="element-list"></div>
         <div class="palette-bar" id="palette-bar"></div>
       </div>
@@ -4362,6 +4403,8 @@ body.bp-printing #block-plan-print-root {
 <script src="assets/kacho-pack.js"></script>
 <script src="assets/moribana-elements.js"></script>
 <script src="assets/moribana-pack.js"></script>
+<script src="assets/pnw-elements.js"></script>
+<script src="assets/pnw-pack.js"></script>
 <script src="assets/test-elements.js"></script>
 <script src="assets/test-pack.js"></script>
 <script src="block-plan-engine.js"></script>
@@ -4414,6 +4457,9 @@ if (typeof MOKURI_KACHOE_ELEMENTS !== 'undefined') {
 if (typeof MOKURI_MORIBANA_ELEMENTS !== 'undefined') {
   MOKURI_ELEMENTS.push(...MOKURI_MORIBANA_ELEMENTS);
 }
+if (typeof MOKURI_PNW_ELEMENTS !== 'undefined') {
+  MOKURI_ELEMENTS.push(...MOKURI_PNW_ELEMENTS);
+}
 // Test elements disabled — use element-harness.html to preview test pack
 if (MOKURI_IS_DEV && typeof MOKURI_TEST_ELEMENTS !== 'undefined') {
   MOKURI_ELEMENTS.push(...MOKURI_TEST_ELEMENTS);
@@ -4422,6 +4468,9 @@ if (MOKURI_IS_DEV && typeof MOKURI_TEST_ELEMENTS !== 'undefined') {
 // Merge expansion pack gallery presets
 if (typeof MOKURI_KACHOE_PRESETS !== 'undefined' && typeof MOKURI_GALLERY_PRESETS !== 'undefined') {
   MOKURI_GALLERY_PRESETS.push(...MOKURI_KACHOE_PRESETS);
+}
+if (typeof MOKURI_PNW_PRESETS !== 'undefined' && typeof MOKURI_GALLERY_PRESETS !== 'undefined') {
+  MOKURI_GALLERY_PRESETS.push(...MOKURI_PNW_PRESETS);
 }
 
 // ============================================================
@@ -4437,7 +4486,7 @@ rebuildElementMap();
 // ============================================================
 //  VERSION
 // ============================================================
-const MOKURI_VERSION = '1.13';
+const MOKURI_VERSION = '1.14';
 
 // ============================================================
 //  FEEDBACK
@@ -4654,6 +4703,9 @@ if (typeof MOKURI_KACHOE_PALETTES !== 'undefined') {
 }
 if (typeof MOKURI_MORIBANA_PALETTES !== 'undefined') {
   Object.assign(PALETTES, MOKURI_MORIBANA_PALETTES);
+}
+if (typeof MOKURI_PNW_PALETTES !== 'undefined') {
+  Object.assign(PALETTES, MOKURI_PNW_PALETTES);
 }
 MokuriColorNames.applyToPalettes(PALETTES);
 const missingPaletteColorNames = MokuriColorNames.validatePalettes(PALETTES);
@@ -5929,7 +5981,7 @@ function renderElementSvg(el, layerIndex) {
         } else {
           path.setAttribute('fill', carvePatternFill);
           path.setAttribute('stroke', CARVED_STROKE);
-          path.setAttribute('stroke-width', 0.8);
+          path.setAttribute('stroke-width', 0.8 * (def.effectScale ?? 1));
           path.setAttribute('stroke-linejoin', 'round');
         }
       } else if (p.type === 'stroke') {
@@ -7894,6 +7946,7 @@ let workshopPaperW = 600, workshopPaperH = 420;
 
 // --- Workshop persistent DOM state ---
 let _workshopBuilt = false;        // starters built at least once
+let _workshopDevStyles = false;
 let _workshopGalleryGen = 0;       // generation counter: bumped on new/delete/rename/import
 let _workshopLastGen = -1;         // generation rendered in recents
 let _cachedPresetSvgs = null;      // cached preset thumbnail data URIs
@@ -7952,9 +8005,10 @@ async function buildWorkshopUI() {
     });
   }
 
-  // Starter cards: build once, reuse thereafter
+  // Starter cards are cached until development-style visibility changes.
   const starters = $('workshop-starters');
-  if (!_workshopBuilt) {
+  const devStyles = MOKURI_IS_DEV && !!localStorage.getItem('mokuri-dev-styles');
+  if (!_workshopBuilt || _workshopDevStyles !== devStyles) {
     starters.innerHTML = '';
     // Blank card
     const blankCard = document.createElement('div');
@@ -7981,6 +8035,7 @@ async function buildWorkshopUI() {
         _cachedPresetSvgs = MOKURI_GALLERY_PRESETS.map(p => svgToDataUri(generateThumbnailSvg(p)));
       }
       MOKURI_GALLERY_PRESETS.forEach((preset, idx) => {
+        if (preset.pack && !isStyleReleased(preset.pack) && !devStyles) return;
         const card = document.createElement('div');
         card.className = 'workshop-starter';
         const thumb = document.createElement('div');
@@ -8006,6 +8061,7 @@ async function buildWorkshopUI() {
           STATE.activeCompositionId = id;
           setActiveCompositionId(id);
           resetToCompose();
+          if (preset.pack) switchActiveStyle(preset.pack);
           applyCompositionData(preset);
           STATE.compositionName = preset.presentationTitle || preset.compositionName || `Curated ${idx + 1}`;
           autoSave();
@@ -8048,6 +8104,7 @@ async function buildWorkshopUI() {
       });
     }
     _workshopBuilt = true;
+    _workshopDevStyles = devStyles;
   }
 
   // Inspiration prompt
@@ -9158,24 +9215,109 @@ function updateStatus() {
 
 function buildStyleSelector() {
   const container = $('style-selector');
-  container.innerHTML = '';
+  const menu = $('style-menu');
+  closeStyleMenu();
+  menu.innerHTML = '';
   const devStyles = MOKURI_IS_DEV && !!localStorage.getItem('mokuri-dev-styles');
   const packs = getAllPacks().filter(pack => isStyleReleased(pack.id) || devStyles);
   if (packs.length <= 1) { container.style.display = 'none'; return; }
   container.style.display = '';
 
   packs.forEach(pack => {
-    const chip = document.createElement('button');
-    chip.className = 'style-chip' + (STATE.activeStyle === pack.id ? ' active' : '');
-    chip.title = pack.description || pack.name;
+    const option = document.createElement('button');
+    option.type = 'button';
+    option.className = 'style-option';
+    option.tabIndex = -1;
+    option.dataset.style = pack.id;
+    option.setAttribute('role', 'menuitemradio');
+    option.setAttribute('aria-checked', String(pack.id === STATE.activeStyle));
+    option.title = pack.description || pack.name;
     const displayName = pack.shortName || (pack.id === 'moribana' ? 'Ikebana' : pack.name.replace(' Collection', ''));
-    chip.innerHTML = '<span class="style-chip-icon">' + (pack.icon || '◆') + '</span>' + displayName;
-    chip.addEventListener('click', () => {
-      if (STATE.activeStyle === pack.id) return;
-      switchActiveStyle(pack.id);
-    });
-    container.appendChild(chip);
+    option.dataset.name = displayName;
+    option.textContent = (pack.icon || '◆') + ' ' + displayName;
+    menu.appendChild(option);
+    if (pack.id === STATE.activeStyle) {
+      $('style-current').textContent = option.textContent;
+      $('style-toggle').setAttribute('aria-label', 'Creative style: ' + displayName);
+    }
   });
+}
+
+function openStyleMenu() {
+  const menu = $('style-menu');
+  // Keep the popup within the panel's clipped bounds, including the portrait shelf.
+  const space = $('panel').getBoundingClientRect().bottom - $('style-selector').getBoundingClientRect().bottom;
+  menu.style.maxHeight = Math.min(320, Math.max(0, space - 4)) + 'px';
+  menu.hidden = false;
+  $('style-toggle').setAttribute('aria-expanded', 'true');
+  (menu.querySelector('[aria-checked="true"]') || menu.firstElementChild).focus();
+}
+
+function closeStyleMenu(restoreFocus = false) {
+  const menu = $('style-menu');
+  if (menu.hidden) return;
+  menu.hidden = true;
+  $('style-toggle').setAttribute('aria-expanded', 'false');
+  if (restoreFocus) $('style-toggle').focus({ preventScroll: true });
+}
+
+function setupStyleSelector() {
+  const container = $('style-selector');
+  const toggle = $('style-toggle');
+  const menu = $('style-menu');
+
+  // A single click path covers mouse, touch, pen, and native button keyboard activation.
+  toggle.addEventListener('click', () => {
+    if (menu.hidden) openStyleMenu();
+    else closeStyleMenu(true);
+  });
+  menu.addEventListener('click', e => {
+    const option = e.target.closest('.style-option');
+    if (!option) return;
+    closeStyleMenu(true);
+    if (option.dataset.style !== STATE.activeStyle) switchActiveStyle(option.dataset.style);
+  });
+  container.addEventListener('keydown', e => {
+    e.stopPropagation();
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      closeStyleMenu(true);
+    } else if (e.key === 'Tab') {
+      closeStyleMenu(true);
+    } else if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) {
+      e.preventDefault();
+      const options = [...menu.children];
+      if (menu.hidden) {
+        openStyleMenu();
+        if (e.key === 'Home') options[0].focus();
+        if (e.key === 'End' || e.key === 'ArrowUp') options[options.length - 1].focus();
+      } else {
+        const index = options.indexOf(document.activeElement);
+        const next = e.key === 'Home' ? 0 : e.key === 'End' ? options.length - 1
+          : (index + (e.key === 'ArrowDown' ? 1 : -1) + options.length) % options.length;
+        options[next].focus();
+      }
+    } else if (!menu.hidden && e.key.length === 1 && e.key.trim() && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      e.preventDefault();
+      const options = [...menu.children];
+      const index = options.indexOf(document.activeElement);
+      const ordered = [...options.slice(index + 1), ...options.slice(0, index + 1)];
+      const match = ordered.find(option => option.dataset.name.toLowerCase().startsWith(e.key.toLowerCase()));
+      if (match) match.focus();
+    }
+  });
+  container.addEventListener('focusout', e => {
+    if (!container.contains(e.relatedTarget)) closeStyleMenu();
+  });
+  document.addEventListener('pointerdown', e => {
+    if (menu.hidden || container.contains(e.target)) return;
+    const overWorkspace = workspaceEl.contains(e.target);
+    closeStyleMenu(overWorkspace);
+    if (overWorkspace) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  }, true);
 }
 
 function switchActiveStyle(packId) {
@@ -10561,6 +10703,7 @@ function openComposePanel() {
 
 function closeComposePanel() {
   if (!STATE.composePanelOpen) return;
+  closeStyleMenu();
   STATE.composePanelOpen = false;
   $('panel').classList.remove('open');
   updatePhaseButtons();
@@ -14845,8 +14988,8 @@ function setupKeyboard() {
       }
       return;
     }
-    // Don't intercept keys when typing in inputs
-    if (document.activeElement && (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'TEXTAREA')) return;
+    // Let form controls handle navigation, type-ahead, and Escape.
+    if (document.activeElement && ['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
 
     if (e.key === 'Delete' || e.key === 'Backspace') { deleteSelected(); e.preventDefault(); }
     // Tab: cycle selection through overlapping elements
@@ -15090,6 +15233,7 @@ function updateToolButtons() {
 //  TOOLBAR BUTTONS
 // ============================================================
 function setupToolbar() {
+  setupStyleSelector();
   $('btn-undo').addEventListener('click', undo);
   $('btn-redo').addEventListener('click', redo);
   $('btn-delete').addEventListener('click', deleteSelected);
@@ -15478,6 +15622,7 @@ function setupToolbar() {
 //  RESIZE HANDLER
 // ============================================================
 function onResize() {
+  closeStyleMenu(true);
   fitPaperToView();
 }
 
