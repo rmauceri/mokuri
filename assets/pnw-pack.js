@@ -28,7 +28,7 @@ registerPack({
   name: 'Pacific Northwest',
   shortName: 'PNW',
   fullName: 'Pacific Northwest',
-  icon: '\u{1f332}',
+  icon: '\u68ee',
   description: 'Coast, rainforest, and Cascades: quiet motifs and expansive natural landscapes',
   affinity: ['landscape', 'flora', 'fauna', 'water', 'organic'],
   elementIds: [

@@ -436,7 +436,8 @@ body:not(.ios-device) .element-thumb { touch-action: none; }
   display: flex;
   align-items: center;
   gap: 8px;
-  width: 100%;
+  width: 160px;
+  max-width: 100%;
   min-width: 0;
   padding: 5px 4px;
   font: inherit;
@@ -468,11 +469,10 @@ body:not(.ios-device) .element-thumb { touch-action: none; }
 }
 .style-toggle[aria-expanded="true"] .style-selector-chevron { transform: rotate(180deg); }
 .style-menu {
-  position: absolute;
-  top: 100%;
-  left: 8px;
-  right: 8px;
-  z-index: 20;
+  position: fixed;
+  width: 320px;
+  max-width: calc(100vw - 16px);
+  z-index: 120;
   overflow-y: auto;
   overscroll-behavior: contain;
   touch-action: pan-y;
@@ -486,7 +486,7 @@ body:not(.ios-device) .element-thumb { touch-action: none; }
   align-items: center;
   gap: 6px;
   width: 100%;
-  min-height: 40px;
+  min-height: 44px;
   padding: 8px;
   font: inherit;
   font-size: 12px;
@@ -501,6 +501,16 @@ body:not(.ios-device) .element-thumb { touch-action: none; }
 .style-option[aria-checked="true"] { font-weight: 600; }
 .style-option[aria-checked="true"]::before { visibility: visible; }
 .style-option:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.style-option-copy { flex: 1; min-width: 0; }
+.style-option-name { display: block; }
+.style-option-description {
+  display: block;
+  margin-top: 3px;
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 1.4;
+  color: var(--text-muted);
+}
 .zone-selector { min-height: 0; }
 .zone-selector:empty { display: none; }
 
@@ -843,12 +853,40 @@ body:not(.ios-device) .element-thumb { touch-action: none; }
 .workshop-paper-chip:hover { border-color: var(--accent); color: var(--text); }
 .workshop-paper-chip.active { border-color: var(--accent); background: var(--accent); color: #fff; }
 
-/* Starter cards (blank + presets) */
+/* Blank composition and pack-specific presets */
+.workshop-blank {
+  padding: 10px 14px;
+  margin-bottom: 16px;
+  border: 1.5px solid var(--panel-border);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.workshop-blank:hover { border-color: var(--accent); background: var(--selection); }
+.workshop-preset-heading {
+  margin-bottom: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+}
+.workshop-preset-note {
+  margin: 0 0 10px;
+  font-size: 11px;
+  color: var(--text-muted);
+}
 .workshop-starters {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(90px, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 8px;
   margin-bottom: 8px;
+}
+@media (max-width: 600px) {
+  .workshop-starters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .workshop-content { padding: 20px 16px; }
 }
 .workshop-prompt-area {
   margin-bottom: 12px; padding: 10px 14px;
@@ -885,10 +923,20 @@ body:not(.ios-device) .element-thumb { touch-action: none; }
   border: 1.5px solid var(--panel-border);
   border-radius: 8px;
   background: var(--bg);
+  min-width: 0;
+  font: inherit;
   cursor: pointer;
+  touch-action: manipulation;
   transition: all 0.15s;
 }
-.workshop-starter:hover { border-color: var(--accent); background: var(--selection); }
+.workshop-starter:not(.workshop-starter-empty):hover { border-color: var(--accent); background: var(--selection); }
+.workshop-starter:focus-visible, .workshop-blank:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.workshop-starter-empty { border-style: dashed; cursor: default; }
+.workshop-starter-empty .workshop-starter-thumb { background: transparent; }
+.workshop-starter-empty .workshop-starter-name { color: var(--text-muted); }
 .workshop-starter-thumb {
   width: 64px;
   height: 44px;
@@ -907,6 +955,7 @@ body:not(.ios-device) .element-thumb { touch-action: none; }
   color: var(--text);
   text-align: center;
   line-height: 1.2;
+  overflow-wrap: anywhere;
 }
 .workshop-starter-dims {
   font-size: 9px;
@@ -1689,7 +1738,52 @@ body:not(.ios-device) .element-thumb { touch-action: none; }
   gap: 0.18in;
   border-bottom: 1px solid #8d857b;
   padding-bottom: 0.08in;
+  flex: 0 0 auto;
 }
+.bp-guide-body {
+  display: grid;
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+  flex: 1 1 auto;
+  min-height: 0;
+  gap: 0.16in;
+  margin-top: 0.1in;
+}
+.bp-guide-sheet.landscape .bp-guide-body {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: minmax(0, 1fr);
+}
+.bp-guide-proof {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  gap: 0.05in;
+}
+.bp-guide-proof-art {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.bp-guide-proof-art svg, .bp-guide-proof-art img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  box-shadow: none;
+  background: transparent;
+}
+.bp-guide-proof figcaption {
+  flex: 0 0 auto;
+  color: #514a43;
+  font-size: 6.5pt;
+  line-height: 1.25;
+}
+.bp-guide-information {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.bp-guide-information > * { flex-shrink: 0; }
 .bp-guide-title {
   font-size: 15pt;
   font-weight: 700;
@@ -1708,8 +1802,10 @@ body:not(.ios-device) .element-thumb { touch-action: none; }
   display: grid;
   grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.75fr);
   gap: 0.16in;
-  margin-top: 0.1in;
+  margin-top: 0;
 }
+.bp-guide-sheet.landscape .bp-guide-setup { grid-template-columns: minmax(0, 1fr); gap: 0.08in; }
+.bp-guide-sheet.landscape .bp-guide-calibration { border-left: none; padding-left: 0; }
 .bp-guide-facts {
   display: grid;
   grid-template-columns: auto 1fr;
@@ -1746,26 +1842,26 @@ body:not(.ios-device) .element-thumb { touch-action: none; }
 }
 .bp-guide-blocks {
   display: grid;
-  flex: 1 1 auto;
+  flex: 0 0 auto;
   min-height: 0;
-  gap: 0.14in;
+  gap: 0.12in;
   margin-top: 0.11in;
 }
-.bp-guide-blocks.landscape {
+.bp-guide-blocks.two-columns {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 .bp-guide-column {
   display: flex;
   flex-direction: column;
-  gap: 0.055in;
+  gap: 0.035in;
 }
 .bp-guide-block {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   align-items: start;
-  gap: 0.08in;
+  gap: 0.055in;
   border-bottom: 1px solid #c7beb4;
-  padding: 0.035in 0 0.055in;
+  padding: 0.025in 0 0.035in;
 }
 .bp-guide-swatches {
   display: flex;
@@ -1775,13 +1871,13 @@ body:not(.ios-device) .element-thumb { touch-action: none; }
 .bp-guide-block-heading {
   display: flex;
   align-items: center;
-  font-size: 7.25pt;
+  font-size: 7pt;
   line-height: 1.2;
 }
 .bp-guide-block-heading strong { flex: 1 1 auto; }
 .bp-guide-swatch {
-  width: 0.46in;
-  height: 0.46in;
+  width: 0.32in;
+  height: 0.32in;
   flex: 0 0 auto;
   border: 0.5pt solid #4a433b;
   border-radius: 2px;
@@ -1789,25 +1885,26 @@ body:not(.ios-device) .element-thumb { touch-action: none; }
   -webkit-print-color-adjust: exact;
 }
 .bp-guide-block-detail {
-  margin-top: 0.025in;
+  margin-top: 0.02in;
   color: #514a43;
   font-size: 6.25pt;
   line-height: 1.25;
 }
 .bp-guide-note-line {
-  height: 0.09in;
-  margin-top: 0.025in;
+  height: 0.055in;
+  margin-top: 0.02in;
   border-bottom: 0.5pt solid #c7beb4;
 }
 .bp-guide-general-notes {
   flex: 0 0 auto;
-  margin-top: 0.09in;
+  margin-top: auto;
+  padding-top: 0.09in;
   font-size: 6.5pt;
   font-weight: 700;
 }
 .bp-guide-general-lines {
   display: grid;
-  grid-template-rows: repeat(2, 0.15in);
+  grid-template-rows: repeat(2, 0.12in);
 }
 .bp-guide-general-lines span {
   border-bottom: 0.5pt solid #bfb6ab;
@@ -3837,7 +3934,6 @@ body.bp-printing #block-plan-print-root {
             <span id="style-current"></span>
             <span class="style-selector-chevron" aria-hidden="true">▼</span>
           </button>
-          <div class="style-menu" id="style-menu" role="menu" aria-label="Creative styles" hidden></div>
         </div>
         <div class="panel-scroll" id="element-list"></div>
         <div class="palette-bar" id="palette-bar"></div>
@@ -4131,12 +4227,18 @@ body.bp-printing #block-plan-print-root {
   </div>
 </div>
 
+<!-- Style popup lives outside the clipped Elements panel. -->
+<div class="style-menu" id="style-menu" role="menu" aria-label="Creative styles" hidden></div>
+
 <!-- Composition Workshop modal -->
 <div class="workshop-modal" id="workshop-modal">
   <div class="workshop-content">
     <div class="workshop-section-title">Create a new composition</div>
     <div class="workshop-paper-row" id="workshop-paper-row"></div>
-    <div class="workshop-starters" id="workshop-starters"></div>
+    <button class="workshop-blank" id="workshop-blank" type="button"><span aria-hidden="true">+</span> Blank composition</button>
+    <div class="workshop-preset-heading" id="workshop-preset-heading"></div>
+    <p class="workshop-preset-note" id="workshop-preset-note" hidden>Presets not yet available for this style.</p>
+    <div class="workshop-starters" id="workshop-starters" role="group" aria-labelledby="workshop-preset-heading"></div>
 
     <div class="workshop-prompt-area" id="workshop-prompt-area" style="display:none;">
       <div class="workshop-prompt-header">
@@ -4696,6 +4798,7 @@ if (IS_IOS) document.body.classList.add('ios-device');
 //  PALETTES (used at print time only)
 // ============================================================
 const PALETTES = Object.assign({}, MOKURI_CORE_PALETTES);
+const STYLE_MENU_LAYOUT = { width: 320, maxHeight: 420, margin: 8, gap: 4 };
 
 // Merge expansion pack palettes
 if (typeof MOKURI_KACHOE_PALETTES !== 'undefined') {
@@ -7947,9 +8050,10 @@ let workshopPaperW = 600, workshopPaperH = 420;
 // --- Workshop persistent DOM state ---
 let _workshopBuilt = false;        // starters built at least once
 let _workshopDevStyles = false;
+let _workshopStyle = null;
 let _workshopGalleryGen = 0;       // generation counter: bumped on new/delete/rename/import
 let _workshopLastGen = -1;         // generation rendered in recents
-let _cachedPresetSvgs = null;      // cached preset thumbnail data URIs
+const _cachedPresetSvgs = new WeakMap(); // preset → thumbnail data URI
 const _wsThumbCache = new Map();   // cacheKey → blob URL (persistent across opens)
 
 // Convert SVG string to a Blob URL for use in <img> src — O(1), no string encoding
@@ -7980,6 +8084,70 @@ function closeWorkshop() {
   MokuriAudio.playModalClose();
 }
 
+function buildWorkshopStarters() {
+  const devStyles = MOKURI_IS_DEV && !!localStorage.getItem('mokuri-dev-styles');
+  const activePackId = STATE.activeStyle || 'core';
+  const activePack = getPackById(activePackId);
+  if (!activePack) console.warn('Mokuri: unknown Workshop style "' + activePackId + '"');
+  const packId = activePack && (isStyleReleased(activePackId) || devStyles) ? activePackId : 'core';
+  if (_workshopBuilt && _workshopStyle === packId && _workshopDevStyles === devStyles) return;
+
+  const pack = getPackById(packId);
+  $('workshop-preset-heading').textContent = getStyleDisplayName(pack) + ' presets';
+  const presets = typeof MOKURI_GALLERY_PRESETS !== 'undefined' ? MOKURI_GALLERY_PRESETS : [];
+  const slots = getPackPresetSlots(packId, presets);
+  $('workshop-preset-note').hidden = slots.some(preset => preset !== null);
+  const starters = $('workshop-starters');
+  starters.innerHTML = '';
+  slots.forEach((preset, index) => {
+    const card = document.createElement(preset ? 'button' : 'div');
+    card.className = 'workshop-starter' + (preset ? '' : ' workshop-starter-empty');
+    const thumb = document.createElement('div');
+    thumb.className = 'workshop-starter-thumb';
+    const name = document.createElement('div');
+    name.className = 'workshop-starter-name';
+    if (preset) {
+      card.type = 'button';
+      if (!_cachedPresetSvgs.has(preset)) {
+        _cachedPresetSvgs.set(preset, svgToDataUri(generateThumbnailSvg(preset)));
+      }
+      const img = document.createElement('img');
+      img.src = _cachedPresetSvgs.get(preset);
+      img.alt = '';
+      thumb.appendChild(img);
+      name.textContent = preset.presentationTitle || preset.compositionName || `Preset ${index + 1}`;
+      card.addEventListener('click', () => {
+        closeWorkshop();
+        const id = generateCompositionId();
+        STATE.activeCompositionId = id;
+        setActiveCompositionId(id);
+        resetToCompose();
+        if (packId !== STATE.activeStyle) switchActiveStyle(packId);
+        applyCompositionData(preset);
+        STATE.compositionName = name.textContent;
+        autoSave();
+        _workshopGalleryGen++;
+        $('status-hint').textContent = STATE.compositionName;
+      });
+    } else {
+      thumb.setAttribute('aria-hidden', 'true');
+      name.textContent = `Preset ${index + 1}`;
+    }
+    card.appendChild(thumb);
+    card.appendChild(name);
+    if (!preset || (preset.paperW && preset.paperH)) {
+      const dims = document.createElement('div');
+      dims.className = 'workshop-starter-dims';
+      dims.textContent = preset ? `${preset.paperW} × ${preset.paperH}` : 'Not yet available';
+      card.appendChild(dims);
+    }
+    starters.appendChild(card);
+  });
+  _workshopBuilt = true;
+  _workshopStyle = packId;
+  _workshopDevStyles = devStyles;
+}
+
 async function buildWorkshopUI() {
   // Paper size chips — always update active state (cheap)
   const paperRow = $('workshop-paper-row');
@@ -8005,107 +8173,7 @@ async function buildWorkshopUI() {
     });
   }
 
-  // Starter cards are cached until development-style visibility changes.
-  const starters = $('workshop-starters');
-  const devStyles = MOKURI_IS_DEV && !!localStorage.getItem('mokuri-dev-styles');
-  if (!_workshopBuilt || _workshopDevStyles !== devStyles) {
-    starters.innerHTML = '';
-    // Blank card
-    const blankCard = document.createElement('div');
-    blankCard.className = 'workshop-starter';
-    const blankThumb = document.createElement('div');
-    blankThumb.className = 'workshop-starter-thumb';
-    const pt = PAPER_TYPES[STATE.paperType || 'kozo'];
-    blankThumb.innerHTML = `<svg viewBox="0 0 64 44"><rect width="64" height="44" fill="${pt.base}"/><text x="32" y="24" text-anchor="middle" fill="#c8c0b0" font-size="8" font-weight="600">+</text></svg>`;
-    const blankName = document.createElement('div');
-    blankName.className = 'workshop-starter-name';
-    blankName.textContent = 'Blank';
-    blankCard.appendChild(blankThumb);
-    blankCard.appendChild(blankName);
-    blankCard.addEventListener('click', () => {
-      closeWorkshop();
-      newComposition(workshopPaperW, workshopPaperH);
-    });
-    starters.appendChild(blankCard);
-
-    // Curated presets — generate thumbnail SVGs once, render as <img> data URIs
-    const hasCurated = typeof MOKURI_GALLERY_PRESETS !== 'undefined' && MOKURI_GALLERY_PRESETS.length;
-    if (hasCurated) {
-      if (!_cachedPresetSvgs) {
-        _cachedPresetSvgs = MOKURI_GALLERY_PRESETS.map(p => svgToDataUri(generateThumbnailSvg(p)));
-      }
-      MOKURI_GALLERY_PRESETS.forEach((preset, idx) => {
-        if (preset.pack && !isStyleReleased(preset.pack) && !devStyles) return;
-        const card = document.createElement('div');
-        card.className = 'workshop-starter';
-        const thumb = document.createElement('div');
-        thumb.className = 'workshop-starter-thumb';
-        const img = document.createElement('img');
-        img.src = _cachedPresetSvgs[idx];
-        img.alt = preset.presentationTitle || preset.compositionName || '';
-        thumb.appendChild(img);
-        const name = document.createElement('div');
-        name.className = 'workshop-starter-name';
-        name.textContent = preset.presentationTitle || preset.compositionName || `Curated ${idx + 1}`;
-        card.appendChild(thumb);
-        card.appendChild(name);
-        if (preset.paperW && preset.paperH) {
-          const dims = document.createElement('div');
-          dims.className = 'workshop-starter-dims';
-          dims.textContent = `${preset.paperW} × ${preset.paperH}`;
-          card.appendChild(dims);
-        }
-        card.addEventListener('click', () => {
-          closeWorkshop();
-          const id = generateCompositionId();
-          STATE.activeCompositionId = id;
-          setActiveCompositionId(id);
-          resetToCompose();
-          if (preset.pack) switchActiveStyle(preset.pack);
-          applyCompositionData(preset);
-          STATE.compositionName = preset.presentationTitle || preset.compositionName || `Curated ${idx + 1}`;
-          autoSave();
-          _workshopGalleryGen++;
-          $('status-hint').textContent = STATE.compositionName;
-        });
-        starters.appendChild(card);
-      });
-    } else {
-      Object.entries(SCENE_PRESETS).forEach(([pid, preset]) => {
-        const card = document.createElement('div');
-        card.className = 'workshop-starter';
-        const thumb = document.createElement('div');
-        thumb.className = 'workshop-starter-thumb';
-        const previewData = {
-          paperW: workshopPaperW, paperH: workshopPaperH,
-          paperType: preset.paperType || 'kozo',
-          paletteId: preset.palette,
-          background: preset.background || preset.sky, foreground: preset.foreground || preset.ground,
-          horizon: preset.horizon, mist: preset.mist || 0,
-          elements: preset.elements(workshopPaperW, workshopPaperH),
-        };
-        const img = document.createElement('img');
-        img.src = svgToDataUri(generateThumbnailSvg(previewData));
-        thumb.appendChild(img);
-        const name = document.createElement('div');
-        name.className = 'workshop-starter-name';
-        name.textContent = preset.name;
-        card.appendChild(thumb);
-        card.appendChild(name);
-        const dims = document.createElement('div');
-        dims.className = 'workshop-starter-dims';
-        dims.textContent = `${workshopPaperW} × ${workshopPaperH}`;
-        card.appendChild(dims);
-        card.addEventListener('click', () => {
-          closeWorkshop();
-          newComposition(workshopPaperW, workshopPaperH, pid);
-        });
-        starters.appendChild(card);
-      });
-    }
-    _workshopBuilt = true;
-    _workshopDevStyles = devStyles;
-  }
+  buildWorkshopStarters();
 
   // Inspiration prompt
   refreshWorkshopPrompt();
@@ -9213,6 +9281,10 @@ function updateStatus() {
 //  ELEMENT PICKER
 // ============================================================
 
+function getStyleDisplayName(pack) {
+  return pack.shortName || (pack.id === 'moribana' ? 'Ikebana' : pack.name.replace(' Collection', ''));
+}
+
 function buildStyleSelector() {
   const container = $('style-selector');
   const menu = $('style-menu');
@@ -9231,26 +9303,63 @@ function buildStyleSelector() {
     option.dataset.style = pack.id;
     option.setAttribute('role', 'menuitemradio');
     option.setAttribute('aria-checked', String(pack.id === STATE.activeStyle));
-    option.title = pack.description || pack.name;
-    const displayName = pack.shortName || (pack.id === 'moribana' ? 'Ikebana' : pack.name.replace(' Collection', ''));
+    const displayName = getStyleDisplayName(pack);
     option.dataset.name = displayName;
-    option.textContent = (pack.icon || '◆') + ' ' + displayName;
+    const icon = document.createElement('span');
+    icon.textContent = pack.icon || '◆';
+    icon.setAttribute('aria-hidden', 'true');
+    const copy = document.createElement('span');
+    copy.className = 'style-option-copy';
+    const name = document.createElement('span');
+    name.className = 'style-option-name';
+    name.id = 'style-name-' + pack.id;
+    name.textContent = displayName;
+    const description = document.createElement('span');
+    description.className = 'style-option-description';
+    description.id = 'style-description-' + pack.id;
+    description.textContent = pack.description || pack.name;
+    copy.appendChild(name);
+    copy.appendChild(description);
+    option.appendChild(icon);
+    option.appendChild(copy);
+    option.setAttribute('aria-labelledby', name.id);
+    option.setAttribute('aria-describedby', description.id);
     menu.appendChild(option);
     if (pack.id === STATE.activeStyle) {
-      $('style-current').textContent = option.textContent;
+      $('style-current').textContent = icon.textContent + ' ' + displayName;
       $('style-toggle').setAttribute('aria-label', 'Creative style: ' + displayName);
     }
   });
 }
 
+function positionStyleMenu() {
+  const menu = $('style-menu');
+  const anchor = $('style-toggle').getBoundingClientRect();
+  const viewport = window.visualViewport;
+  const left = viewport ? viewport.offsetLeft : 0;
+  const top = viewport ? viewport.offsetTop : 0;
+  const width = viewport ? viewport.width : window.innerWidth;
+  const height = viewport ? viewport.height : window.innerHeight;
+  const { margin, gap, maxHeight } = STYLE_MENU_LAYOUT;
+  const menuWidth = Math.max(0, Math.min(STYLE_MENU_LAYOUT.width, width - margin * 2));
+  menu.style.width = menuWidth + 'px';
+  const below = Math.max(0, top + height - margin - anchor.bottom - gap);
+  const above = Math.max(0, anchor.top - gap - top - margin);
+  const openAbove = below < Math.min(maxHeight, menu.scrollHeight) && above > below;
+  const menuHeight = Math.min(maxHeight, openAbove ? above : below);
+  menu.style.maxHeight = menuHeight + 'px';
+  menu.style.left = Math.max(left + margin, Math.min(anchor.left, left + width - margin - menuWidth)) + 'px';
+  menu.style.top = (openAbove
+    ? Math.max(top + margin, anchor.top - gap - menu.getBoundingClientRect().height)
+    : Math.max(top + margin, anchor.bottom + gap)) + 'px';
+}
+
 function openStyleMenu() {
   const menu = $('style-menu');
-  // Keep the popup within the panel's clipped bounds, including the portrait shelf.
-  const space = $('panel').getBoundingClientRect().bottom - $('style-selector').getBoundingClientRect().bottom;
-  menu.style.maxHeight = Math.min(320, Math.max(0, space - 4)) + 'px';
   menu.hidden = false;
+  positionStyleMenu();
   $('style-toggle').setAttribute('aria-expanded', 'true');
-  (menu.querySelector('[aria-checked="true"]') || menu.firstElementChild).focus();
+  (menu.querySelector('[aria-checked="true"]') || menu.firstElementChild).focus({ preventScroll: true });
 }
 
 function closeStyleMenu(restoreFocus = false) {
@@ -9265,6 +9374,7 @@ function setupStyleSelector() {
   const container = $('style-selector');
   const toggle = $('style-toggle');
   const menu = $('style-menu');
+  const isPickerTarget = target => container.contains(target) || menu.contains(target);
 
   // A single click path covers mouse, touch, pen, and native button keyboard activation.
   toggle.addEventListener('click', () => {
@@ -9277,7 +9387,7 @@ function setupStyleSelector() {
     closeStyleMenu(true);
     if (option.dataset.style !== STATE.activeStyle) switchActiveStyle(option.dataset.style);
   });
-  container.addEventListener('keydown', e => {
+  const handleKeydown = e => {
     e.stopPropagation();
     if (e.key === 'Escape') {
       e.preventDefault();
@@ -9305,12 +9415,16 @@ function setupStyleSelector() {
       const match = ordered.find(option => option.dataset.name.toLowerCase().startsWith(e.key.toLowerCase()));
       if (match) match.focus();
     }
-  });
-  container.addEventListener('focusout', e => {
-    if (!container.contains(e.relatedTarget)) closeStyleMenu();
-  });
+  };
+  container.addEventListener('keydown', handleKeydown);
+  menu.addEventListener('keydown', handleKeydown);
+  const handleFocusout = e => {
+    if (!isPickerTarget(e.relatedTarget)) closeStyleMenu();
+  };
+  container.addEventListener('focusout', handleFocusout);
+  menu.addEventListener('focusout', handleFocusout);
   document.addEventListener('pointerdown', e => {
-    if (menu.hidden || container.contains(e.target)) return;
+    if (menu.hidden || isPickerTarget(e.target)) return;
     const overWorkspace = workspaceEl.contains(e.target);
     closeStyleMenu(overWorkspace);
     if (overWorkspace) {
@@ -9318,6 +9432,10 @@ function setupStyleSelector() {
       e.stopPropagation();
     }
   }, true);
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', () => closeStyleMenu(true));
+    window.visualViewport.addEventListener('scroll', () => closeStyleMenu(true));
+  }
 }
 
 function switchActiveStyle(packId) {
@@ -9341,6 +9459,7 @@ function switchActiveStyle(packId) {
   buildPaletteUI();
   updateStyleBadge();
   if (STATE.inkStudioOpen) buildInkStudioUI();
+  if ($('workshop-modal').classList.contains('visible')) buildWorkshopStarters();
   refreshWorkshopPrompt();
 }
 
@@ -12120,7 +12239,7 @@ function appendBlockPlanCustomEditor(section) {
   const editor = document.createElement('div');
   editor.className = 'bp-custom-inline';
   editor.innerHTML = `
-    <div class="bp-custom-hint">Set the physical paper size. Leave enough surrounding room for the complete kento construction marks.</div>
+    <div class="bp-custom-hint">Set the paper width and height as placed on the block. Block orientation does not swap them. Leave room for the complete kento construction marks.</div>
     <div class="bp-custom-fields">
       <div class="bp-custom-field">
         <label for="bp-custom-width">Width</label>
@@ -12845,17 +12964,35 @@ function blockPlanGuideBlockHtml(block) {
     </div>`;
 }
 
-function blockPlanGuideHtml(layout, preview = false) {
+function blockPlanGuideProofSvg(blocks) {
+  return MokuriBlockPlan.buildMasterSvg(_blockPlan, null, {
+    view: 'physical-proof',
+    crop: 'paper',
+    guides: false,
+    annotations: false,
+    includedBlockIds: blocks.map(block => block.id),
+    idPrefix: `bp-guide-proof-${++_blockPlanRenderSerial}`,
+  });
+}
+
+function blockPlanGuideHtml(layout, preview = false, proofUrl = null) {
   const page = layout.page;
   const safe = blockPlanGuideFrame(page).safe;
   const blocks = includedBlockPlanBlocks();
   const inkBlockCount = blocks.filter(block => block.role === 'ink').length;
   const paperGuideCount = blocks.length - inkBlockCount;
   const landscape = page.orientation === 'landscape';
-  const split = landscape ? Math.ceil(blocks.length / 2) : blocks.length;
-  const columns = landscape
+  const twoColumns = blocks.length > 5;
+  const split = Math.ceil(blocks.length / 2);
+  const columns = twoColumns
     ? [blocks.slice(0, split), blocks.slice(split)]
     : [blocks];
+  const proof = proofUrl
+    ? `<img src="${escapeBlockPlanHtml(proofUrl)}" alt="Physical Proof of ${escapeBlockPlanHtml(_blockPlan.compositionName)}">`
+    : blockPlanGuideProofSvg(blocks).replace(
+        /(<svg\b[^>]*?)\swidth="[^"]+"\sheight="[^"]+"/,
+        '$1 width="100%" height="100%"'
+      );
   const transferLabel =
     _blockPlanTransfer === 'hanshita' ? 'Face-down hanshita' : 'Carbon / graphite';
   const masterLabel =
@@ -12888,30 +13025,38 @@ function blockPlanGuideHtml(layout, preview = false) {
         </div>
         <div class="bp-guide-page-mark">${escapeBlockPlanHtml(dateLabel)}${preview ? ' · Preview' : ''}</div>
       </div>
-      <div class="bp-guide-setup">
-        <dl class="bp-guide-facts">
-          <dt>Paper</dt><dd>${escapeBlockPlanHtml(_blockPlan.layout.paperName)} · ${_blockPlan.layout.paper.width.toFixed(2)} × ${_blockPlan.layout.paper.height.toFixed(2)} in</dd>
-          <dt>Image</dt><dd>${_blockPlan.layout.image.width.toFixed(2)} × ${_blockPlan.layout.image.height.toFixed(2)} in</dd>
-          <dt>Output</dt><dd>${_blockPlan.layout.orientation} · ${inkBlockCount} block${inkBlockCount === 1 ? '' : 's'}${paperGuideCount ? ` + ${paperGuideCount} paper guide${paperGuideCount === 1 ? '' : 's'}` : ''}</dd>
-          <dt>Transfer</dt><dd>${transferLabel}</dd>
-          <dt>Master</dt><dd>${masterLabel}</dd>
-        </dl>
-        <div class="bp-guide-calibration">
-          ${blockPlanCalibrationSvg()}
-          Verify both marks before transferring any block.
-        </div>
-      </div>
-      <div class="bp-guide-shared-note">${escapeBlockPlanHtml(sharedNote)}</div>
-      <div class="bp-guide-blocks${landscape ? ' landscape' : ''}">
-        ${columns.map(column => `
-          <div class="bp-guide-column">
-            ${column.map(blockPlanGuideBlockHtml).join('')}
+      <div class="bp-guide-body">
+        <figure class="bp-guide-proof">
+          <div class="bp-guide-proof-art">${proof}</div>
+          <figcaption><strong>Physical Proof</strong> · Included ink blocks, normal reading. Reduced-size color reference only — not a transfer master.</figcaption>
+        </figure>
+        <div class="bp-guide-information">
+          <div class="bp-guide-setup">
+            <dl class="bp-guide-facts">
+              <dt>Paper</dt><dd>${escapeBlockPlanHtml(_blockPlan.layout.paperName)} · ${_blockPlan.layout.paper.width.toFixed(2)} × ${_blockPlan.layout.paper.height.toFixed(2)} in</dd>
+              <dt>Image</dt><dd>${_blockPlan.layout.image.width.toFixed(2)} × ${_blockPlan.layout.image.height.toFixed(2)} in</dd>
+              <dt>Output</dt><dd>${_blockPlan.layout.orientation} · ${inkBlockCount} block${inkBlockCount === 1 ? '' : 's'}${paperGuideCount ? ` + ${paperGuideCount} paper guide${paperGuideCount === 1 ? '' : 's'}` : ''}</dd>
+              <dt>Transfer</dt><dd>${transferLabel}</dd>
+              <dt>Master</dt><dd>${masterLabel}</dd>
+            </dl>
+            <div class="bp-guide-calibration">
+              ${blockPlanCalibrationSvg()}
+              Verify both marks before transferring any block.
+            </div>
           </div>
-        `).join('')}
-      </div>
-      <div class="bp-guide-general-notes">
-        Workshop notes
-        <div class="bp-guide-general-lines"><span></span><span></span></div>
+          <div class="bp-guide-shared-note">${escapeBlockPlanHtml(sharedNote)}</div>
+          <div class="bp-guide-blocks${twoColumns ? ' two-columns' : ''}">
+            ${columns.map(column => `
+              <div class="bp-guide-column">
+                ${column.map(blockPlanGuideBlockHtml).join('')}
+              </div>
+            `).join('')}
+          </div>
+          <div class="bp-guide-general-notes">
+            Workshop notes
+            <div class="bp-guide-general-lines"><span></span><span></span></div>
+          </div>
+        </div>
       </div>
     </div>`;
 }
@@ -13101,29 +13246,8 @@ function blockPlanRasterKey(blockId, resolution) {
   ].join('|');
 }
 
-function renderBlockPlanMasterRaster(blockId, dpi = 300) {
-  let planCache = _blockPlanRasterCache.get(_blockPlan);
-  if (!planCache) {
-    planCache = new Map();
-    _blockPlanRasterCache.set(_blockPlan, planCache);
-  }
-  const key = blockPlanRasterKey(blockId, dpi);
-  if (planCache.has(key)) return planCache.get(key);
-  const promise = new Promise((resolve, reject) => {
-    const bounds = MokuriBlockPlan.getMasterBounds(
-      _blockPlan,
-      _blockPlanTransfer,
-      0
-    );
-    const svg = MokuriBlockPlan.buildMasterSvg(_blockPlan, blockId, {
-      method: _blockPlanTransfer,
-      view: _blockPlanMaster,
-      guides: true,
-      annotations: false,
-      crop: 'master',
-      cropPaddingIn: 0,
-      idPrefix: `bp-print-raster-${++_blockPlanRasterSerial}`,
-    });
+function rasterizeBlockPlanSvg(svg, bounds, dpi) {
+  return new Promise((resolve, reject) => {
     const svgUrl = URL.createObjectURL(
       new Blob([svg], { type: 'image/svg+xml' })
     );
@@ -13153,10 +13277,37 @@ function renderBlockPlanMasterRaster(blockId, dpi = 300) {
     };
     image.onerror = () => {
       URL.revokeObjectURL(svgUrl);
-      reject(new Error('The SVG master could not be rasterized'));
+      reject(new Error('The SVG image could not be rasterized'));
     };
     image.src = svgUrl;
-  }).catch(error => {
+  });
+}
+
+function renderBlockPlanMasterRaster(blockId, dpi = 300) {
+  let planCache = _blockPlanRasterCache.get(_blockPlan);
+  if (!planCache) {
+    planCache = new Map();
+    _blockPlanRasterCache.set(_blockPlan, planCache);
+  }
+  const key = blockPlanRasterKey(blockId, dpi);
+  if (planCache.has(key)) return planCache.get(key);
+  const promise = (async () => {
+    const bounds = MokuriBlockPlan.getMasterBounds(
+      _blockPlan,
+      _blockPlanTransfer,
+      0
+    );
+    const svg = MokuriBlockPlan.buildMasterSvg(_blockPlan, blockId, {
+      method: _blockPlanTransfer,
+      view: _blockPlanMaster,
+      guides: true,
+      annotations: false,
+      crop: 'master',
+      cropPaddingIn: 0,
+      idPrefix: `bp-print-raster-${++_blockPlanRasterSerial}`,
+    });
+    return rasterizeBlockPlanSvg(svg, bounds, dpi);
+  })().catch(error => {
     planCache.delete(key);
     throw error;
   });
@@ -13253,6 +13404,7 @@ async function printBlockPlanMasters() {
   button.disabled = true;
   releaseBlockPlanPrintUrls();
   const prepared = [];
+  let guideProofUrl = null;
   try {
     for (let index = 0; index < blocks.length; index++) {
       const outputType = blocks[index].role === 'paper' ? 'paper guide' : 'block';
@@ -13262,6 +13414,13 @@ async function printBlockPlanMasters() {
       const url = URL.createObjectURL(blob);
       _blockPlanPrintUrls.push(url);
       prepared.push({ block: blocks[index], url });
+    }
+    if (includeGuide) {
+      status.textContent = 'Preparing the guide Physical Proof…';
+      const svg = blockPlanGuideProofSvg(blocks);
+      const blob = await rasterizeBlockPlanSvg(svg, _blockPlan.layout.paper, 300);
+      guideProofUrl = URL.createObjectURL(blob);
+      _blockPlanPrintUrls.push(guideProofUrl);
     }
   } catch (error) {
     releaseBlockPlanPrintUrls();
@@ -13312,19 +13471,25 @@ async function printBlockPlanMasters() {
     pages.push(`
       <section class="bp-print-page bp-print-guide-page"
         style="width:${page.width}in;height:${printPageHeight}in">
-        ${blockPlanGuideHtml(layout)}
+        ${blockPlanGuideHtml(layout, false, guideProofUrl)}
       </section>
     `);
   }
   const root = $('block-plan-print-root');
   root.innerHTML = pages.join('');
+  document.body.classList.add('bp-printing');
   try {
     await Promise.all(Array.from(root.querySelectorAll('img')).map(image =>
       image.decode()
     ));
+    const information = root.querySelector('.bp-guide-information');
+    if (information && (information.scrollHeight > information.clientHeight + 1
+      || information.scrollWidth > information.clientWidth + 1)) {
+      throw new Error('The guide content exceeds one page. Shorten block names or inking notes before printing.');
+    }
   } catch (error) {
     releaseBlockPlanPrintUrls();
-    status.textContent = 'Print preparation failed while decoding the masters.';
+    status.textContent = `Print preparation failed: ${error.message}`;
     button.disabled = false;
     return;
   }
@@ -13338,7 +13503,6 @@ async function printBlockPlanMasters() {
   };
   try {
     await MokuriAudio.pauseForPrint();
-    document.body.classList.add('bp-printing');
     void root.offsetHeight;
     await waitForBlockPlanPaint();
     button.disabled = false;
@@ -15141,6 +15305,7 @@ function setupKeyboard() {
       delete data.savedAt;
       const name = STATE.compositionName || 'Untitled';
       data.compositionName = name;
+      data.pack = STATE.activeStyle || 'core';
       const json = JSON.stringify(data, null, 2);
       const js = `  // ${name} (${data.paperW}×${data.paperH})\n  ${json},`;
       navigator.clipboard.writeText(js).then(() => {
@@ -15354,6 +15519,10 @@ function setupToolbar() {
   // Gallery modal dismiss
   $('workshop-modal').addEventListener('click', (e) => {
     if (e.target === $('workshop-modal')) closeWorkshop();
+  });
+  $('workshop-blank').addEventListener('click', () => {
+    closeWorkshop();
+    newComposition(workshopPaperW, workshopPaperH);
   });
   // Workshop prompt inspiration
   $('workshop-prompt-refresh').addEventListener('click', (e) => {

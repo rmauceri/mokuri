@@ -7,6 +7,7 @@
 
 const MOKURI_PACKS = [];
 const MOKURI_RELEASED_STYLE_IDS = ['core'];
+const MOKURI_PRESET_SLOT_COUNT = 4;
 
 function registerPack(manifest) {
   if (!manifest || !manifest.id) {
@@ -64,6 +65,19 @@ function getPackJourneys(packId) {
   const pack = packId ? getPackById(packId) : null;
   if (pack) return pack.journeys || [];
   return MOKURI_PACKS.flatMap(p => p.journeys || []);
+}
+
+function getPackPresetSlots(packId, presets) {
+  const pack = getPackById(packId);
+  if (!pack) console.warn('Mokuri: unknown preset pack "' + packId + '"');
+  const owned = pack ? presets.filter(preset => (preset.pack || 'core') === packId) : [];
+  const ordered = pack && Array.isArray(pack.presetIds) ? pack.presetIds.map(id => {
+    if (!id) return null;
+    const preset = owned.find(preset => preset.presetId === id);
+    if (!preset) console.warn('Mokuri: missing preset "' + id + '" in style "' + packId + '"');
+    return preset || null;
+  }) : owned;
+  return Array.from({ length: MOKURI_PRESET_SLOT_COUNT }, (_, index) => ordered[index] || null);
 }
 
 function getPackAtmospherePresets(packId) {
@@ -239,7 +253,7 @@ registerPack({
     'aki', 'yoru', 'fuyu', 'beni', 'matcha',
   ],
 
-  presetIds: null, // all MOKURI_GALLERY_PRESETS belong to core
+  presetIds: ['mountain-sunset', 'temple-view', 'farm-and-full-moon', 'cloud-peak'],
 
   atmospherePresets: [
     { id: 'mountain-dawn', name: 'Mountain Dawn', nameJa: '山暁', background: 'dawn', foreground: 'earth', horizon: 0.55, mist: 1, smoothHorizon: false },

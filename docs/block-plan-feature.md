@@ -404,9 +404,13 @@ contains, in order, Block Orientation, Print Size, and Margins. Print Size
 offers 8 × 10, 5 × 7, 4 × 6, 6 × 6, 8 × 8, and Custom. Custom accepts inches
 or millimeters through an inline expansion directly below the Print Size row;
 it does not open a modal or change the preview when expanded. The custom size
-becomes active only after Apply Size validates it. The paper must leave enough
-surrounding room for complete kento construction marks. None, Narrow, Standard,
-and Wide composition margins share Mokuri's existing `presentationMargin`
+becomes active only after Apply Size validates it. Custom width and height are
+preserved exactly as entered, independently of Block Orientation; for example,
+7-inch-wide × 5-inch-high paper may sit on a portrait block and print on one
+portrait Letter sheet, including its kento geometry, without scaling. Standard
+size presets continue to follow the selected Block Orientation. The paper must
+leave enough surrounding room for complete kento construction marks. None,
+Narrow, Standard, and Wide composition margins share Mokuri's existing `presentationMargin`
 state and regenerate the plan immediately.
 
 After a section break, Block Preparation contains Transfer and Output Sheet.
@@ -1097,6 +1101,18 @@ Inkjet printers have different unprintable margins. Block Plan should:
   testing whether a master fits.
 - Make the complete buffered rectangle available to the transfer master.
 - Use a separate normal ½-inch content margin for the flexible guide page.
+- Include a reduced-size, normal-reading Physical Proof on the Carve & Inking
+  Guide. It occupies roughly half the guide's content area: above the guide
+  information on portrait pages and to its left on landscape pages. Preserve
+  the proof's paper aspect ratio and include only the selected Ink-role blocks,
+  including their Paper Reveal knockouts. Label it as a color reference, not a
+  transfer master; transfer masters and calibration marks remain at actual size.
+- Use compact two-column layer entries for six or more guide items, retaining
+  setup facts, calibration, transfer instructions, ink colors, bokashi guidance,
+  and note lines with space for 8–10 ink layers. Prevent printing if unusually
+  long names or instructions overflow the guide rather than silently clipping
+  them. Preview the proof as SVG and rasterize it for browser printing using
+  the same SVG-to-PNG path as the transfer masters.
 - Overlay the minimal block identifier at an unobtrusive safe-area edge. The
   identifier must not reduce the usable transfer dimensions or alter tiling.
 - Keep the transferable master at exactly 100%. If it does not fit the selected

@@ -16,11 +16,19 @@ Dawn, and Autumn River.
 On a development host or local file, enable development styles with
 **Ctrl+Shift+X** (or long-press the Mokuri brand), then choose **PNW** from the
 creative style dropdown above the elements. The picker shows the selected
-style and a small down arrow; its in-page menu supports mouse, touch, pen,
-and keyboard navigation without rebuilding the element library on open.
-PNW Workshop presets have been removed for internal testing, pending
-hand-curated compositions. Blank, other styles' presets, and saved
-compositions are unchanged.
+style and a small down arrow; its compact, viewport-bounded menu includes
+visible style descriptions and supports mouse, touch, pen, and keyboard
+navigation without rebuilding the element library on open.
+The Workshop shows four preset slots for the selected style only, in a row
+on larger screens and a 2×2 grid on smaller screens. Fūkei-ga uses its four
+existing curated compositions; unreleased styles have empty slots pending
+hand-curated compositions. Blank composition is a separate action, and saved
+compositions remain available across styles.
+
+Presets declare `pack` ownership and a stable `presetId`; each pack's
+`presetIds` list controls slot order, with `null` reserving an empty slot.
+The preset clipboard export includes the active pack. See the header of
+`assets/gallery.js` for authoring instructions.
 
 The earlier nine PNW compositions remain in the archived authoring bundles,
 not the Workshop. In those references, the three single-subject motifs and

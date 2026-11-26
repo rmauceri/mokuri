@@ -836,11 +836,13 @@
     const block = landscape
       ? { width: 12, height: 9 }
       : { width: 9, height: 12 };
-    const paperLandscape = opts.paperOrientation === 'landscape';
+    const paperLandscape = customPaper && preset.widthIn !== preset.heightIn
+      ? preset.widthIn > preset.heightIn
+      : opts.paperOrientation === 'landscape';
     const paperLong = Math.max(preset.widthIn, preset.heightIn);
     const paperShort = Math.min(preset.widthIn, preset.heightIn);
-    const paperWidth = paperLandscape ? paperLong : paperShort;
-    const paperHeight = paperLandscape ? paperShort : paperLong;
+    const paperWidth = customPaper ? preset.widthIn : paperLandscape ? paperLong : paperShort;
+    const paperHeight = customPaper ? preset.heightIn : paperLandscape ? paperShort : paperLong;
     const kentoClearance = KAGI_GUIDE_RADIUS + KENTO_STROKE_WIDTH / 2;
     if (
       paperWidth + kentoClearance * 2 > block.width
@@ -1599,6 +1601,9 @@
     const layout = plan.layout;
     if (view === 'physical-proof') {
       const proofTitle = `${plan.compositionName} — Physical Proof`;
+      const proofBounds = opts.crop === 'paper'
+        ? layout.paper
+        : { x: 0, y: 0, width: layout.block.width, height: layout.block.height };
       const includedBlockIds = opts.includedBlockIds
         ? new Set(opts.includedBlockIds)
         : null;
@@ -1621,7 +1626,7 @@
             layout.image
           );
       return [
-        `<svg xmlns="${SVG_NS}" width="${round(layout.block.width)}in" height="${round(layout.block.height)}in" viewBox="0 0 ${round(layout.block.width)} ${round(layout.block.height)}" role="img" aria-label="${esc(proofTitle)}">`,
+        `<svg xmlns="${SVG_NS}" width="${round(proofBounds.width)}in" height="${round(proofBounds.height)}in" viewBox="${round(proofBounds.x)} ${round(proofBounds.y)} ${round(proofBounds.width)} ${round(proofBounds.height)}" role="img" aria-label="${esc(proofTitle)}">`,
         `<rect x="0" y="0" width="${round(layout.block.width)}" height="${round(layout.block.height)}" fill="#fff"/>`,
         `<rect x="${round(layout.paper.x)}" y="${round(layout.paper.y)}" width="${round(layout.paper.width)}" height="${round(layout.paper.height)}" fill="${esc(plan.paperBase || '#fff')}"/>`,
         proofGuides,

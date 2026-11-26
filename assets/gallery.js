@@ -5,12 +5,16 @@
 // To add a new preset:
 //   1. Design a composition in the app
 //   2. Press Ctrl+Shift+G to copy the preset JS to clipboard
-//   3. Paste it at the end of this array
+//   3. Assign a unique presetId and pack, then paste into the pack's preset array
+//   4. List up to four presetIds in the pack manifest to set Workshop slot order
+//      (null reserves an empty slot). Keep this array for core compositions.
 
 const MOKURI_GALLERY_PRESETS = [
 
   // Mokuri FRE scene - Mountain Sunset (600×420)
   {
+  "presetId": "mountain-sunset",
+  "pack": "core",
   "elements": [
     {
       "id": 1,
@@ -906,6 +910,8 @@ const MOKURI_GALLERY_PRESETS = [
   "backgroundCarveStrokes": [],
   "presentationMargin": "narrow",
   "presentationTitle": "Temple View",
+  "presetId": "temple-view",
+  "pack": "core",
   "presentationEdition": "",
   "presentationHanko": null,
   "presentationHankoPos": "bottom-right",
@@ -2540,6 +2546,8 @@ const MOKURI_GALLERY_PRESETS = [
   "backgroundCarveStrokes": [],
   "presentationMargin": "narrow",
   "presentationTitle": "Farm and Full Moon",
+  "presetId": "farm-and-full-moon",
+  "pack": "core",
   "presentationEdition": "",
   "presentationHanko": null,
   "presentationHankoPos": "bottom-right",
@@ -2706,6 +2714,8 @@ const MOKURI_GALLERY_PRESETS = [
   "backgroundCarveStrokes": [],
   "presentationMargin": "narrow",
   "presentationTitle": "Cloud Peak",
+  "presetId": "cloud-peak",
+  "pack": "core",
   "presentationEdition": "",
   "presentationHanko": null,
   "presentationHankoPos": "bottom-right",
