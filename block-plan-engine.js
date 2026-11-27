@@ -4,6 +4,9 @@
 
   const SVG_NS = 'http://www.w3.org/2000/svg';
   const DEFAULT_PALETTE = ['#25354a', '#b84a3a', '#d2a43c', '#65724a', '#25211e'];
+  const KEY_BLOCK_WIDTH_MM = { min: 0.2, max: 1.5, initial: 0.5 };
+  const KEY_BLOCK_CONTOUR_SAMPLES = 16;
+  const KEY_BLOCK_MODES = ['none', 'outer', 'all'];
   const PAPER_PRESETS = {
     '8x10': { id: '8x10', name: '8 × 10', widthIn: 8, heightIn: 10 },
     '5x7': { id: '5x7', name: '5 × 7', widthIn: 5, heightIn: 7 },
@@ -1382,7 +1385,298 @@
     return `<g${mask}>${recordShape(record, paint)}</g>`;
   }
 
-  function buildArtwork(plan, block, mode, imageRect, idPrefix) {
+  function normalizeKeyBlockSettings(input) {
+    const settings = input || {};
+    const widthMm = settings.widthMm === undefined
+      ? KEY_BLOCK_WIDTH_MM.initial
+      : Number(settings.widthMm);
+    if (!Number.isFinite(widthMm)
+      || widthMm < KEY_BLOCK_WIDTH_MM.min || widthMm > KEY_BLOCK_WIDTH_MM.max) {
+      throw new Error('Key-block line width must be between 0.2 and 1.5 mm');
+    }
+    const color = settings.color === undefined ? '#25211e' : settings.color;
+    if (typeof color !== 'string' || !/^#[a-f0-9]{6}$/i.test(color)) {
+      throw new Error('Key-block ink must be a six-digit hex color');
+    }
+    const excluded = settings.excludedElementIds === undefined
+      ? []
+      : settings.excludedElementIds;
+    if (!Array.isArray(excluded) || excluded.some(id =>
+      !(typeof id === 'string' && id.length)
+      && !(typeof id === 'number' && Number.isFinite(id))
+    )) {
+      throw new Error('Key-block element selection is invalid');
+    }
+    const defaultContourMode = settings.defaultContourMode === undefined
+      ? 'outer' : settings.defaultContourMode;
+    if (defaultContourMode === 'none' || !KEY_BLOCK_MODES.includes(defaultContourMode)) {
+      throw new Error('Key-block contour mode is invalid');
+    }
+    return {
+      version: 2,
+      included: settings.included === true,
+      widthMm,
+      color: color.toLowerCase(),
+      frame: settings.frame === true,
+      excludedElementIds: Array.from(new Set(excluded)),
+      defaultContourMode,
+    };
+  }
+
+  function getKeyBlockElementMode(settings, elementId) {
+    return settings.excludedElementIds.includes(elementId)
+      ? 'none' : settings.defaultContourMode;
+  }
+
+  function getKeyBlock(plan, input) {
+    const settings = normalizeKeyBlockSettings(input);
+    const elements = getKeyBlockElements(plan).filter(element =>
+      getKeyBlockElementMode(settings, element.id) !== 'none'
+    );
+    const ids = new Set(elements.map(element => element.id));
+    return {
+      id: 'key-block', key: 'key-block', name: 'Key Block', role: 'key',
+      color: settings.color, colors: [settings.color], defaultPrint: false,
+      recordIds: plan.records.filter(record =>
+        ids.has(record.elementId) && record.type === 'fill'
+      ).map(record => record.id),
+      empty: !elements.length && !settings.frame,
+    };
+  }
+
+  function normalizeKeyBlockMask(data, width, height, outsideOnly, minOpeningSpan = 0) {
+    if (!Number.isInteger(width) || !Number.isInteger(height)
+      || width <= 0 || height <= 0 || !(data instanceof Uint8ClampedArray)
+      || data.length !== width * height * 4 || typeof outsideOnly !== 'boolean'
+      || !Number.isFinite(minOpeningSpan) || minOpeningSpan < 0) {
+      throw new Error('Key-block silhouette pixel data is invalid');
+    }
+    const size = width * height;
+    const coverage = new Uint8Array(size);
+    for (let index = 0; index < size; index++) {
+      coverage[index] = data[index * 4 + 3] >= 128 ? 1 : 0;
+    }
+    if (outsideOnly || minOpeningSpan > 0) {
+      const queue = new Uint32Array(size);
+      let head = 0, tail = 0;
+      const visit = index => {
+        if (coverage[index] !== 0) return;
+        coverage[index] = 2;
+        queue[tail++] = index;
+      };
+      for (let x = 0; x < width; x++) {
+        visit(x);
+        visit((height - 1) * width + x);
+      }
+      for (let y = 0; y < height; y++) {
+        visit(y * width);
+        visit(y * width + width - 1);
+      }
+      while (head < tail) {
+        const index = queue[head++];
+        const x = index % width;
+        const y = Math.floor(index / width);
+        // Diagonally open gaps remain connected to the exterior.
+        for (let row = Math.max(0, y - 1); row <= Math.min(height - 1, y + 1); row++) {
+          for (let col = Math.max(0, x - 1); col <= Math.min(width - 1, x + 1); col++) {
+            visit(row * width + col);
+          }
+        }
+      }
+      if (!outsideOnly) {
+        const component = (start, value, marker) => {
+          head = 0; tail = 1;
+          queue[0] = start;
+          coverage[start] = marker;
+          let left = width, right = 0, top = height, bottom = 0;
+          while (head < tail) {
+            const index = queue[head++];
+            const x = index % width, y = Math.floor(index / width);
+            left = Math.min(left, x); right = Math.max(right, x);
+            top = Math.min(top, y); bottom = Math.max(bottom, y);
+            for (let row = Math.max(0, y - 1); row <= Math.min(height - 1, y + 1); row++) {
+              for (let col = Math.max(0, x - 1); col <= Math.min(width - 1, x + 1); col++) {
+                const next = row * width + col;
+                if (coverage[next] !== value) continue;
+                coverage[next] = marker;
+                queue[tail++] = next;
+              }
+            }
+          }
+          return Math.max(right - left + 1, bottom - top + 1);
+        };
+        for (let start = 0; start < size; start++) {
+          if (coverage[start] !== 0) continue;
+          // Ignore pinholes, not long narrow openings or exterior-connected gaps.
+          if (component(start, 0, 3) < minOpeningSpan) {
+            for (let index = 0; index < tail; index++) coverage[queue[index]] = 1;
+          }
+        }
+        for (let start = 0; start < size; start++) {
+          if (coverage[start] !== 1) continue;
+          // Traced specks cannot support a useful contour at this physical width.
+          if (component(start, 1, 4) < minOpeningSpan) {
+            for (let index = 0; index < tail; index++) coverage[queue[index]] = 3;
+          }
+        }
+      }
+    }
+    for (let index = 0; index < size; index++) {
+      data[index * 4] = data[index * 4 + 1] = data[index * 4 + 2] = 255;
+      data[index * 4 + 3] = (
+        outsideOnly ? coverage[index] !== 2 : coverage[index] === 1 || coverage[index] === 4
+      ) ? 255 : 0;
+    }
+    return data;
+  }
+
+  function getKeyBlockElements(plan) {
+    const paperIds = new Set(
+      plan.blocks.filter(block => block.role === 'paper').flatMap(block => block.recordIds)
+    );
+    const elements = new Map();
+    plan.records.forEach(record => {
+      if (record.sourceType !== 'element' || record.type !== 'fill'
+        || paperIds.has(record.id) || elements.has(record.elementId)) return;
+      elements.set(record.elementId, {
+        id: record.elementId,
+        name: record.elementName,
+        definitionId: record.definitionId,
+      });
+    });
+    return Array.from(elements.values());
+  }
+
+  function keyBlockContourMask(data, width, height, radius) {
+    if (!(data instanceof Uint8ClampedArray) || data.length !== width * height * 4
+      || !Number.isInteger(width) || !Number.isInteger(height) || width <= 0 || height <= 0
+      || !Number.isFinite(radius) || radius <= 0) {
+      throw new Error('Key-block contour pixel data is invalid');
+    }
+    const alpha = new Uint8Array(width * height);
+    for (let index = 0; index < alpha.length; index++) alpha[index] = data[index * 4 + 3];
+    const offsets = Array.from({ length: KEY_BLOCK_CONTOUR_SAMPLES }, (_, index) => {
+      const angle = index * Math.PI * 2 / KEY_BLOCK_CONTOUR_SAMPLES;
+      return { x: radius * Math.cos(angle), y: radius * Math.sin(angle) };
+    });
+    const sample = (x, y) => x >= 0 && y >= 0 && x < width && y < height
+      ? alpha[y * width + x] : 0;
+    for (let index = 0; index < alpha.length; index++) {
+      if (!alpha[index]) continue;
+      const x = index % width, y = Math.floor(index / width);
+      let eroded = alpha[index];
+      for (const offset of offsets) {
+        const sx = x + offset.x, sy = y + offset.y;
+        const left = Math.floor(sx), top = Math.floor(sy);
+        const fx = sx - left, fy = sy - top;
+        const value = sample(left, top) * (1 - fx) * (1 - fy)
+          + sample(left + 1, top) * fx * (1 - fy)
+          + sample(left, top + 1) * (1 - fx) * fy
+          + sample(left + 1, top + 1) * fx * fy;
+        eroded = Math.min(eroded, value);
+        if (eroded === 0) break;
+      }
+      data[index * 4 + 3] = Math.round(alpha[index] - eroded);
+    }
+    return data;
+  }
+
+  function keyBlockInteriorMask(regions, width, height, lineWidth) {
+    if (!Array.isArray(regions) || !regions.length
+      || !Number.isInteger(width) || !Number.isInteger(height) || width <= 0 || height <= 0
+      || !Number.isFinite(lineWidth) || lineWidth <= 0
+      || regions.some(data => !(data instanceof Uint8ClampedArray)
+        || data.length !== width * height * 4)) {
+      throw new Error('Key-block interior region pixel data is invalid');
+    }
+    const combined = new Uint8ClampedArray(width * height * 4);
+    for (let index = 0; index < combined.length; index += 4) {
+      combined[index] = combined[index + 1] = combined[index + 2] = 255;
+      for (const region of regions) {
+        combined[index + 3] = Math.max(combined[index + 3], region[index + 3]);
+      }
+    }
+    // Exposed-paper boundaries get the full ink-side width. Shared ink boundaries
+    // get half from each side, combined once rather than layered or doubled.
+    keyBlockContourMask(combined, width, height, lineWidth);
+    for (const region of regions) {
+      keyBlockContourMask(region, width, height, lineWidth / 2);
+      for (let index = 3; index < combined.length; index += 4) {
+        combined[index] = Math.max(combined[index], region[index]);
+      }
+    }
+    return combined;
+  }
+
+  function getKeyBlockSilhouette(plan, elementId) {
+    const paperIds = new Set(
+      plan.blocks.filter(block => block.role === 'paper').flatMap(block => block.recordIds)
+    );
+    const records = plan.records.filter(record =>
+      record.elementId === elementId && record.sourceType === 'element'
+      && record.type === 'fill'
+    );
+    if (!records.some(record => !paperIds.has(record.id))) {
+      throw new Error('Key-block element has no ink-bearing filled silhouette');
+    }
+    // Paper-role zones can complete the form around ink detail, such as fin rays.
+    // They shape this reference mask but remain excluded by actual ink coverage.
+    const source = plan.layout.source;
+    const effective = rotatedSourceSize(source.width, source.height, plan.layout.compositionRotation);
+    const scale = getArtworkFit(plan.layout).width / effective.width;
+    const padding = KEY_BLOCK_WIDTH_MM.max / 25.4 / scale;
+    const bounds = {
+      x: -padding, y: -padding,
+      width: source.width + padding * 2, height: source.height + padding * 2,
+    };
+    const interiorSvgs = plan.blocks.filter(block =>
+      block.role === 'ink' && records.some(record => block.recordIds.includes(record.id))
+    ).map((block, index) => {
+      const inkSvg = buildArtwork(
+        { ...plan, records, carveCuts: [],
+          layout: { ...plan.layout, compositionRotation: 0 } },
+        block, 'solid', { x: 0, y: 0, width: source.width, height: source.height },
+        `key-source-${index}`, null, null, bounds
+      );
+      return `<svg xmlns="${SVG_NS}" width="${round(source.width)}" height="${round(source.height)}" viewBox="0 0 ${round(source.width)} ${round(source.height)}">${inkSvg}</svg>`;
+    });
+    return {
+      svg: `<svg xmlns="${SVG_NS}" width="${round(source.width)}" height="${round(source.height)}" viewBox="0 0 ${round(source.width)} ${round(source.height)}"><g>${records.map(record => recordShape(record, '#fff')).join('')}</g></svg>`,
+      interiorSvgs,
+      scale,
+      bounds,
+    };
+  }
+
+  function keyBlockContourFilter(settings, scaleX, scaleY, id) {
+    const radius = settings.widthMm / 25.4;
+    const primitives = [];
+    const solid = `${id}-solid`;
+    let eroded = solid;
+    // Sample a physical circle, rather than SVG morphology's square kernel.
+    for (let index = 0; index < KEY_BLOCK_CONTOUR_SAMPLES; index++) {
+      const angle = index * Math.PI * 2 / KEY_BLOCK_CONTOUR_SAMPLES;
+      const offset = `${id}-offset-${index}`;
+      const intersection = `${id}-inside-${index}`;
+      primitives.push(
+        `<feOffset in="${solid}" dx="${round(Math.cos(angle) * radius / scaleX, 8)}" dy="${round(Math.sin(angle) * radius / scaleY, 8)}" result="${offset}"/>`,
+        `<feComposite in="${eroded}" in2="${offset}" operator="in" result="${intersection}"/>`
+      );
+      eroded = intersection;
+    }
+    return [
+      `<filter id="${id}" filterUnits="objectBoundingBox" primitiveUnits="userSpaceOnUse" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB">`,
+      `<feComponentTransfer in="SourceAlpha" result="${solid}"><feFuncA type="discrete" tableValues="0 1"/></feComponentTransfer>`,
+      ...primitives,
+      `<feComposite in="${solid}" in2="${eroded}" operator="out" result="${id}-edge"/>`,
+      `<feFlood flood-color="${esc(settings.color)}" result="${id}-ink"/>`,
+      `<feComposite in="${id}-ink" in2="${id}-edge" operator="in"/>`,
+      '</filter>',
+    ].join('');
+  }
+
+  function buildArtwork(plan, block, mode, imageRect, idPrefix, keySettings, keyMasks,
+    unclippedBounds) {
     const source = plan.layout.source;
     const compositionRotation = plan.layout.compositionRotation || 0;
     const effectiveSource = rotatedSourceSize(
@@ -1399,6 +1693,8 @@
         ? ` translate(0 ${round(source.width)}) rotate(-90)`
         : '';
     const clipId = `${idPrefix}-composition-clip`;
+    const maskBounds = unclippedBounds || { x: 0, y: 0, width: source.width, height: source.height };
+    const maskAttributes = `x="${round(maskBounds.x)}" y="${round(maskBounds.y)}" width="${round(maskBounds.width)}" height="${round(maskBounds.height)}"`;
     const defs = [
       `<clipPath id="${clipId}"><rect x="0" y="0" width="${round(source.width)}" height="${round(source.height)}"/></clipPath>`,
       ...(plan.carveCuts || []).filter(cut => cut.pattern)
@@ -1407,7 +1703,7 @@
     const body = [];
     const records = plan.records;
     const selectedIds = new Set(block.recordIds);
-    const paint = mode === 'carve-away'
+    const paint = mode === 'key' || mode === 'carve-away'
       ? '#ffffff'
       : mode === 'keep' ? '#5f5f5f' : '#000000';
     const elementGroups = [];
@@ -1433,8 +1729,8 @@
       if (laterElements.length || cuts.length) {
         elementMaskId = `${idPrefix}-element-${elementIndex}-mask`;
         defs.push(
-          `<mask id="${elementMaskId}" maskUnits="userSpaceOnUse" x="0" y="0" width="${round(source.width)}" height="${round(source.height)}">`,
-          `<rect x="0" y="0" width="${round(source.width)}" height="${round(source.height)}" fill="#fff"/>`,
+          `<mask id="${elementMaskId}" maskUnits="userSpaceOnUse" ${maskAttributes}>`,
+          `<rect ${maskAttributes} fill="#fff"/>`,
           ...laterElements.map(record => recordShape(record, '#000')),
           ...cuts.map(cut => carveCutShape(cut, '#000', idPrefix)),
           '</mask>'
@@ -1461,11 +1757,12 @@
           record.order > run.endOrder && !selectedIds.has(record.id)
         );
         let internalMaskId = null;
-        if (laterInternal.length) {
+        if (laterInternal.length && (mode !== 'key'
+          || getKeyBlockElementMode(keySettings, elementGroup.elementId) === 'all')) {
           internalMaskId = `${idPrefix}-element-${elementIndex}-run-${runIndex}-mask`;
           defs.push(
-            `<mask id="${internalMaskId}" maskUnits="userSpaceOnUse" x="0" y="0" width="${round(source.width)}" height="${round(source.height)}">`,
-            `<rect x="0" y="0" width="${round(source.width)}" height="${round(source.height)}" fill="#fff"/>`,
+            `<mask id="${internalMaskId}" maskUnits="userSpaceOnUse" ${maskAttributes}>`,
+            `<rect ${maskAttributes} fill="#fff"/>`,
             ...laterInternal.map(record => recordShape(record, '#000')),
             '</mask>'
           );
@@ -1484,18 +1781,98 @@
           : shapes;
         return visibleShapes;
       }).join('');
+      let groupSvg = runSvg;
+      if (mode === 'key') {
+        const contourId = `${idPrefix}-element-${elementIndex}-contour`;
+        const interiorContourId = `${contourId}-interior`;
+        const coverageId = `${idPrefix}-element-${elementIndex}-coverage`;
+        const quarterTurn = Math.abs(compositionRotation) === 90;
+        const interior = getKeyBlockElementMode(keySettings, elementGroup.elementId) === 'all';
+        defs.push(
+          keyBlockContourFilter(
+            keySettings,
+            quarterTurn ? scaleY : scaleX,
+            quarterTurn ? scaleX : scaleY,
+            contourId
+          )
+        );
+        if (interior) {
+          // Prepared interior bands retain continuous lines even at small preview scales.
+          defs.push(
+            `<mask id="${coverageId}" maskUnits="userSpaceOnUse" x="0" y="0" width="${round(source.width)}" height="${round(source.height)}">${runSvg}</mask>`,
+            `<filter id="${interiorContourId}" color-interpolation-filters="sRGB">`,
+            `<feFlood flood-color="${esc(keySettings.color)}"/>`,
+            '<feComposite in2="SourceAlpha" operator="in"/>',
+            '</filter>'
+          );
+        }
+        const prepared = keyMasks && keyMasks.get(elementGroup.elementId);
+        if (!prepared) {
+          throw new Error('Key contours require a prepared silhouette mask');
+        }
+        if (prepared && !prepared.empty && (
+          !prepared.bounds
+          || !['x', 'y', 'width', 'height'].every(key => Number.isFinite(prepared.bounds[key]))
+          || prepared.bounds.width <= 0 || prepared.bounds.height <= 0
+          || typeof prepared.url !== 'string'
+          || !/^data:image\/png;base64,[a-zA-Z0-9+/=]+$/.test(prepared.url)
+          || (interior && (!Array.isArray(prepared.interiorUrls)
+            || !prepared.interiorUrls.length
+            || prepared.interiorUrls.some(url => typeof url !== 'string'
+              || !/^data:image\/png;base64,[a-zA-Z0-9+/=]+$/.test(url))))
+        )) {
+          throw new Error('Prepared key-block silhouette mask is invalid');
+        }
+        const contour = (url, filterId) => `<g filter="url(#${filterId})"><image x="${prepared.bounds.x}" y="${prepared.bounds.y}" width="${prepared.bounds.width}" height="${prepared.bounds.height}" href="${esc(url)}" preserveAspectRatio="none"${filterId === contourId ? ' image-rendering="pixelated"' : ''}/></g>`;
+        const silhouette = prepared.empty ? ''
+          : contour(prepared.url, contourId)
+            + (interior ? `<g mask="url(#${coverageId})">${prepared.interiorUrls.map(url =>
+              contour(url, interiorContourId)).join('')}</g>` : '');
+        // The key outlines the full form even where its color zones reveal paper.
+        // Only interior bands stay restricted to existing ink coverage.
+        groupSvg = silhouette;
+      }
       const visibleGroup = elementMaskId
-        ? `<g mask="url(#${elementMaskId})">${runSvg}</g>`
-        : runSvg;
+        ? `<g mask="url(#${elementMaskId})">${groupSvg}</g>`
+        : groupSvg;
       body.push(visibleGroup);
     });
 
     return [
       `<defs>${defs.join('')}</defs>`,
       `<g transform="translate(${round(fittedImage.x)} ${round(fittedImage.y)}) scale(${round(scaleX, 8)} ${round(scaleY, 8)})${orientationTransform}">`,
-      `<g clip-path="url(#${clipId})">${body.join('')}</g>`,
+      `<g${unclippedBounds ? '' : ` clip-path="url(#${clipId})"`}>${body.join('')}</g>`,
       '</g>',
     ].join('');
+  }
+
+  function buildKeyBlockArtwork(plan, settings, idPrefix, masks, imageRect = plan.layout.image) {
+    const elementIds = new Set(
+      getKeyBlockElements(plan).filter(element =>
+        getKeyBlockElementMode(settings, element.id) !== 'none'
+      )
+        .map(element => element.id)
+    );
+    const paperIds = new Set(
+      plan.blocks.filter(block => block.role === 'paper').flatMap(block => block.recordIds)
+    );
+    const block = {
+      recordIds: plan.records.filter(record =>
+        elementIds.has(record.elementId) && !paperIds.has(record.id)
+      ).map(record => record.id),
+    };
+    const artwork = buildArtwork(
+      plan, block, 'key', imageRect, idPrefix, settings, masks
+    );
+    const image = imageRect;
+    const width = settings.widthMm / 25.4;
+    if (settings.frame && (image.width <= width || image.height <= width)) {
+      throw new Error('Key-block frame is too wide for the image area');
+    }
+    const frame = settings.frame
+      ? `<rect x="${round(image.x + width / 2, 8)}" y="${round(image.y + width / 2, 8)}" width="${round(image.width - width, 8)}" height="${round(image.height - width, 8)}" fill="none" stroke="${esc(settings.color)}" stroke-width="${round(width, 8)}"/>`
+      : '';
+    return artwork + frame;
   }
 
   function physicalKentoSvg(layout) {
@@ -1599,15 +1976,20 @@
     const method = opts.method === 'carbon' ? 'carbon' : 'hanshita';
     const view = opts.view || 'keep';
     const layout = plan.layout;
-    if (view === 'physical-proof') {
-      const proofTitle = `${plan.compositionName} — Physical Proof`;
+    const keyView = view === 'key-block' || view === 'key-composite';
+    if (view === 'physical-proof' || keyView) {
+      const includeKey = keyView || opts.includeKeyBlock === true;
+      const keySettings = includeKey ? normalizeKeyBlockSettings(opts.keyBlock) : null;
+      const proofTitle = `${plan.compositionName} — ${
+        view === 'key-block' ? 'Key Block' : 'Physical Proof'
+      }`;
       const proofBounds = opts.crop === 'paper'
         ? layout.paper
         : { x: 0, y: 0, width: layout.block.width, height: layout.block.height };
       const includedBlockIds = opts.includedBlockIds
         ? new Set(opts.includedBlockIds)
         : null;
-      const proofArtwork = plan.blocks
+      const proofArtwork = (view === 'key-block' ? [] : plan.blocks)
         .filter(block =>
           block.role !== 'paper'
           && (!includedBlockIds || includedBlockIds.has(block.id))
@@ -1620,8 +2002,9 @@
         ? ''
         : referenceGuideSvg(
             plan,
-            'PHYSICAL PROOF — NORMAL READING',
-            'Reference composite of proposed ink blocks',
+            view === 'key-block' ? 'KEY BLOCK — NORMAL READING' : 'PHYSICAL PROOF — NORMAL READING',
+            view === 'key-block' ? 'Synthetic contours; review fine details before carving'
+              : 'Reference composite of proposed ink blocks',
             layout.paper,
             layout.image
           );
@@ -1630,7 +2013,9 @@
         `<rect x="0" y="0" width="${round(layout.block.width)}" height="${round(layout.block.height)}" fill="#fff"/>`,
         `<rect x="${round(layout.paper.x)}" y="${round(layout.paper.y)}" width="${round(layout.paper.width)}" height="${round(layout.paper.height)}" fill="${esc(plan.paperBase || '#fff')}"/>`,
         proofGuides,
-        `<g transform="translate(${round(layout.image.x * 2 + layout.image.width)} 0) scale(-1 1)">${proofArtwork}</g>`,
+        `<g transform="translate(${round(layout.image.x * 2 + layout.image.width)} 0) scale(-1 1)">${proofArtwork}${
+          includeKey ? buildKeyBlockArtwork(plan, keySettings, `${idPrefix}-key`, opts.keyBlockMasks) : ''
+        }</g>`,
         opts.annotations === false
           ? ''
           : `<text x="${round(layout.block.width / 2)}" y="${round(layout.block.height - 0.22)}" text-anchor="middle" font-family="Arial, sans-serif" font-size="0.14">${esc(proofTitle)}</text>`,
@@ -1638,7 +2023,9 @@
       ].join('');
     }
 
-    const block = getBlock(plan, blockId);
+    const block = blockId === 'key-block'
+      ? getKeyBlock(plan, opts.keyBlock)
+      : getBlock(plan, blockId);
     if (!block) throw new Error('Block Plan has no color blocks');
     if (view === 'paper-mask' || block.role === 'paper') {
       const paperMaskTitle = `${plan.compositionName} — ${block.name} — Paper Reveal Mask`;
@@ -1695,7 +2082,15 @@
     const artMode = view === 'proof'
       ? 'proof'
       : view === 'carve-away' ? 'carve-away' : 'keep';
-    let artwork = buildArtwork(plan, block, artMode, imageRect, idPrefix);
+    if (block.role === 'key' && block.empty) {
+      throw new Error('Key Block is empty. Select an element or enable the image frame.');
+    }
+    let artwork = block.role === 'key'
+      ? buildKeyBlockArtwork(plan, Object.assign({}, normalizeKeyBlockSettings(opts.keyBlock), {
+          color: artMode === 'keep' ? '#5f5f5f'
+            : artMode === 'carve-away' ? '#ffffff' : block.color,
+        }), `${idPrefix}-key`, opts.keyBlockMasks, imageRect)
+      : buildArtwork(plan, block, artMode, imageRect, idPrefix);
 
     // Composition geometry describes the block, not the finished impression.
     if (isHanshita) {
@@ -1770,6 +2165,15 @@
     describePlan,
     getMasterBounds,
     getVisiblePaths,
+    getKeyBlockElements,
+    getKeyBlock,
+    getKeyBlockElementMode,
+    getKeyBlockSilhouette,
+    normalizeKeyBlockMask,
+    keyBlockContourMask,
+    keyBlockInteriorMask,
+    normalizeKeyBlockSettings,
+    KEY_BLOCK_WIDTH_MM: Object.freeze(KEY_BLOCK_WIDTH_MM),
     makeLayout,
     mirrorRect,
   });

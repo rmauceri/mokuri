@@ -1418,6 +1418,62 @@ body:not(.ios-device) .element-thumb { touch-action: none; }
   transition: border-color 0.15s, background 0.15s, color 0.15s;
 }
 .bp-view-btn:hover { border-color: var(--accent); }
+.bp-view-btn[hidden] { display: none; }
+.bp-key-sources {
+  min-width: 0;
+  margin: 8px 0 0;
+  padding: 0;
+  border: 0;
+  font-size: 10px;
+}
+.bp-key-sources legend {
+  margin-bottom: 6px;
+  padding: 0;
+  color: #83725e;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.bp-key-sources label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 20px;
+  margin: 0;
+}
+.bp-key-sources input,
+.bp-key-option input {
+  accent-color: var(--accent);
+}
+.bp-key-option {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 20px;
+  margin: 4px 0;
+  font-size: 10px;
+}
+.bp-key-ink-row input { width: 24px; height: 20px; padding: 1px; }
+.bp-key-details {
+  margin: 8px 0 0;
+}
+.bp-key-details > .bp-layout-label {
+  display: block;
+  margin: 0 0 4px;
+}
+.bp-block-swatch.key {
+  width: 32px;
+  height: 32px;
+  border-radius: 4px;
+  border-width: 2px;
+  overflow: hidden;
+}
+.bp-block-swatch.key svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
 .bp-view-btn.active {
   border-color: var(--accent);
   background: var(--accent);
@@ -4588,7 +4644,7 @@ rebuildElementMap();
 // ============================================================
 //  VERSION
 // ============================================================
-const MOKURI_VERSION = '1.14';
+const MOKURI_VERSION = '1.15';
 
 // ============================================================
 //  FEEDBACK
@@ -4781,6 +4837,7 @@ const STATE = {
     mergedBlockGroups: [],
     inclusions: {},
     includeGuide: true,
+    keyBlock: MokuriBlockPlan.normalizeKeyBlockSettings(),
     lastSummary: null,
   },
 
@@ -7706,6 +7763,9 @@ function applyCompositionData(data) {
       ? savedBlockPlan.inclusions
       : {},
     includeGuide: savedBlockPlan.includeGuide !== false,
+    keyBlock: MokuriBlockPlan.normalizeKeyBlockSettings(
+      savedBlockPlan.keyBlock?.version === 2 ? savedBlockPlan.keyBlock : undefined
+    ),
     lastSummary: savedBlockPlan.lastSummary || null,
   };
   STATE.undoStack = [];
@@ -11607,6 +11667,12 @@ let _blockPlanOpening = false;
 let _blockPlanMergeSourceKey = null;
 let _blockPlanDrag = null;
 const _blockPlanRasterCache = new WeakMap();
+const _blockPlanKeyMaskCache = new WeakMap();
+let _blockPlanKeyPreviewSerial = 0;
+const BLOCK_PLAN_KEY_MASK_DPI = 300;
+const BLOCK_PLAN_KEY_MASK_MAX_PIXELS = 12000000;
+const BLOCK_PLAN_KEY_MIN_OPENING_WIDTHS = 2;
+const BLOCK_PLAN_KEY_CARVING_WARNING_MM = 0.5;
 const BLOCK_PLAN_GUIDE_KEY = '__carve-inking-guide__';
 const BLOCK_PLAN_PRINT_BUFFER = 0.125;
 const BLOCK_PLAN_GUIDE_MARGIN = 0.5;
@@ -11782,6 +11848,7 @@ function blockPlanDefaultIncluded(block) {
 }
 
 function blockPlanIncluded(block) {
+  if (block.role === 'key') return STATE.blockPlan.keyBlock.included;
   const overrides = STATE.blockPlan.inclusions || {};
   if (Object.prototype.hasOwnProperty.call(overrides, block.key)) {
     return overrides[block.key];
@@ -11798,6 +11865,7 @@ function blockPlanIncluded(block) {
 function selectedBlockPlanBlock() {
   if (!_blockPlan) return null;
   if (_blockPlanSelectedKey === BLOCK_PLAN_GUIDE_KEY) return null;
+  if (_blockPlanSelectedKey === 'key-block') return blockPlanKeyBlock();
   return _blockPlan.blocks.find(block => block.key === _blockPlanSelectedKey)
     || _blockPlan.blocks[0]
     || null;
@@ -11805,6 +11873,10 @@ function selectedBlockPlanBlock() {
 
 function blockPlanGuideSelected() {
   return _blockPlanSelectedKey === BLOCK_PLAN_GUIDE_KEY;
+}
+
+function blockPlanKeyBlock() {
+  return MokuriBlockPlan.getKeyBlock(_blockPlan, STATE.blockPlan.keyBlock);
 }
 
 function updateInkBlockPlanSummary() {
@@ -11848,7 +11920,7 @@ function selectBlockPlanKey(key) {
 }
 
 function toggleBlockPlanRole(block) {
-  if (!block || block.isAtmosphere || block.merged) return;
+  if (!block || block.isAtmosphere || block.merged || block.role === 'key') return;
   const paperColors = new Set(STATE.blockPlan.paperRevealColors || []);
   if (block.role === 'ink') {
     paperColors.add(block.color);
@@ -12021,6 +12093,7 @@ function renderBlockPlanList() {
       + (includedPaperCount
         ? ` · ${includedPaperCount} paper guide${includedPaperCount === 1 ? '' : 's'}`
         : '')
+      + (STATE.blockPlan.keyBlock.included ? ' · key included' : '')
       + (STATE.blockPlan.includeGuide ? ' · guide included' : '');
 
   if (!_blockPlan.blocks.length) {
@@ -12030,7 +12103,7 @@ function renderBlockPlanList() {
     list.appendChild(empty);
   }
 
-  _blockPlan.blocks.forEach(block => {
+  _blockPlan.blocks.concat(blockPlanKeyBlock()).forEach(block => {
     const card = document.createElement('div');
     card.setAttribute('role', 'button');
     card.tabIndex = 0;
@@ -12044,6 +12117,7 @@ function renderBlockPlanList() {
     const include = document.createElement('input');
     include.type = 'checkbox';
     include.checked = blockPlanIncluded(block);
+    if (block.role === 'key') include.id = 'bp-key-include';
     include.setAttribute(
       'aria-label',
       block.role === 'paper'
@@ -12053,6 +12127,10 @@ function renderBlockPlanList() {
     include.addEventListener('click', event => event.stopPropagation());
     include.addEventListener('keydown', event => event.stopPropagation());
     include.addEventListener('change', () => {
+      if (block.role === 'key') {
+        updateBlockPlanKeySettings({ included: include.checked });
+        return;
+      }
       const defaultValue = blockPlanDefaultIncluded(block);
       if (include.checked === defaultValue) {
         delete STATE.blockPlan.inclusions[block.key];
@@ -12075,6 +12153,10 @@ function renderBlockPlanList() {
     const swatch = document.createElement('span');
     swatch.className = 'bp-block-swatch';
     swatch.style.background = blockPlanSwatchBackground(block);
+    if (block.role === 'key') {
+      swatch.classList.add('key');
+      swatch.style.borderColor = block.color;
+    }
 
     const copy = document.createElement('span');
     copy.className = 'bp-block-copy';
@@ -12086,8 +12168,9 @@ function renderBlockPlanList() {
     const meta = document.createElement('span');
     meta.className = 'bp-block-meta';
     const regionCount = block.recordIds.length;
-    meta.textContent =
-      `${block.colorName || block.color} · ${regionCount} region${regionCount === 1 ? '' : 's'}`
+    meta.textContent = block.role === 'key'
+      ? `${block.color.toUpperCase()} · Optional contours · before guide`
+      : `${block.colorName || block.color} · ${regionCount} region${regionCount === 1 ? '' : 's'}`
       + (block.merged ? ` · ${blockPlanMemberKeys(block).length} blocks combined` : '')
       + (block.bokashi && block.bokashi.length ? ' · bokashi' : '');
     copy.append(name, meta);
@@ -12096,12 +12179,14 @@ function renderBlockPlanList() {
     role.className = 'bp-block-role ' + block.role;
     role.textContent = block.role === 'paper'
       ? 'Paper'
+      : block.role === 'key' ? 'Key'
       : block.merged ? 'Combined' : 'Ink';
-    const roleLocked = block.isAtmosphere || block.merged;
+    const roleLocked = block.isAtmosphere || block.merged || block.role === 'key';
     if (roleLocked) {
       role.classList.add('disabled');
       role.title = block.merged
         ? 'Separate this block before changing its role'
+        : block.role === 'key' ? 'Synthetic key block; cannot be merged or reordered'
         : 'Atmosphere remains an ink block';
     } else {
       role.setAttribute('role', 'button');
@@ -12126,7 +12211,8 @@ function renderBlockPlanList() {
     side.appendChild(order);
     card.append(include, swatch, copy, role, side);
     const activateCard = () => {
-      if (mergeSource) {
+      if (block.role === 'key') _blockPlanMergeSourceKey = null;
+      if (mergeSource && block.role !== 'key') {
         if (block.role === 'ink' && block.key !== mergeSource.key) {
           mergeBlockPlanBlocks(mergeSource.key, block.key);
         } else if (block.key === mergeSource.key) {
@@ -12143,6 +12229,7 @@ function renderBlockPlanList() {
       activateCard();
     });
     list.appendChild(card);
+    if (block.role === 'key') renderBlockPlanKeyThumbnail(swatch);
   });
 
   const guideCard = document.createElement('button');
@@ -12232,6 +12319,122 @@ function appendBlockPlanChoiceGroup(
     options.appendChild(button);
   });
   section.append(groupLabel, options);
+}
+
+function updateBlockPlanKeySettings(overrides) {
+  try {
+    const focusId = document.activeElement && document.activeElement.id;
+    STATE.blockPlan.keyBlock = MokuriBlockPlan.normalizeKeyBlockSettings(
+      Object.assign({}, STATE.blockPlan.keyBlock, overrides)
+    );
+    renderBlockPlanWorkspace(false);
+    if (focusId && focusId.startsWith('bp-key-')) {
+      $(focusId)?.focus({ preventScroll: true });
+    }
+    autoSave();
+  } catch (error) {
+    showFlash(`Key Block could not be updated: ${error.message}`, 4000);
+  }
+}
+
+function appendBlockPlanKeyDetails(inspector) {
+  const settings = MokuriBlockPlan.normalizeKeyBlockSettings(STATE.blockPlan.keyBlock);
+  const section = document.createElement('div');
+  section.className = 'bp-key-details';
+  const widthLabel = document.createElement('label');
+  widthLabel.className = 'bp-layout-label';
+  widthLabel.htmlFor = 'bp-key-width';
+  widthLabel.textContent = `Nominal line width · ${settings.widthMm.toFixed(1)} mm`;
+  const width = document.createElement('input');
+  width.id = 'bp-key-width';
+  width.className = 'is-atmo-slider';
+  width.type = 'range';
+  width.min = String(MokuriBlockPlan.KEY_BLOCK_WIDTH_MM.min);
+  width.max = String(MokuriBlockPlan.KEY_BLOCK_WIDTH_MM.max);
+  width.step = '0.1';
+  width.value = String(settings.widthMm);
+  width.addEventListener('input', () => {
+    widthLabel.textContent = `Nominal line width · ${Number(width.value).toFixed(1)} mm`;
+  });
+  width.addEventListener('change', () =>
+    updateBlockPlanKeySettings({ widthMm: Number(width.value) })
+  );
+  section.append(widthLabel, width);
+  if (settings.widthMm < BLOCK_PLAN_KEY_CARVING_WARNING_MM) {
+    const warning = document.createElement('div');
+    warning.className = 'bp-empty-note';
+    warning.textContent = 'Below 0.5 mm: fine ridges may be difficult to carve or fragile. Review at actual size.';
+    section.appendChild(warning);
+  }
+
+  const interiorLabel = document.createElement('label');
+  interiorLabel.className = 'bp-key-option';
+  const interior = document.createElement('input');
+  interior.id = 'bp-key-interior';
+  interior.type = 'checkbox';
+  interior.checked = settings.defaultContourMode === 'all';
+  interior.addEventListener('change', () => updateBlockPlanKeySettings({
+    defaultContourMode: interior.checked ? 'all' : 'outer',
+  }));
+  interiorLabel.append(interior, document.createTextNode('Interior outlines'));
+  section.appendChild(interiorLabel);
+
+  const frameLabel = document.createElement('label');
+  frameLabel.className = 'bp-key-option';
+  const frame = document.createElement('input');
+  frame.id = 'bp-key-frame';
+  frame.type = 'checkbox';
+  frame.checked = settings.frame;
+  frame.addEventListener('change', () => updateBlockPlanKeySettings({ frame: frame.checked }));
+  frameLabel.append(frame, document.createTextNode('Image frame'));
+  section.appendChild(frameLabel);
+
+  const inkRow = document.createElement('label');
+  inkRow.className = 'bp-key-option bp-key-ink-row';
+  const color = document.createElement('input');
+  color.id = 'bp-key-ink';
+  color.type = 'color';
+  color.value = settings.color;
+  color.addEventListener('change', () => updateBlockPlanKeySettings({ color: color.value }));
+  inkRow.append(color, document.createTextNode('Key ink'));
+  section.appendChild(inkRow);
+
+  const elements = MokuriBlockPlan.getKeyBlockElements(_blockPlan);
+  const sources = document.createElement('fieldset');
+  sources.className = 'bp-key-sources';
+  const legend = document.createElement('legend');
+  legend.textContent = 'Element contours';
+  sources.appendChild(legend);
+  elements.forEach(element => {
+    const label = document.createElement('label');
+    const checkbox = document.createElement('input');
+    checkbox.id = `bp-key-element-${element.id}`;
+    checkbox.type = 'checkbox';
+    checkbox.checked = !settings.excludedElementIds.includes(element.id);
+    checkbox.addEventListener('change', () => {
+      const excluded = settings.excludedElementIds.filter(id => id !== element.id);
+      if (!checkbox.checked) excluded.push(element.id);
+      updateBlockPlanKeySettings({
+        excludedElementIds: excluded,
+      });
+    });
+    label.append(checkbox, document.createTextNode(`${element.name} · #${element.id}`));
+    sources.appendChild(label);
+  });
+  if (!elements.length) {
+    const empty = document.createElement('div');
+    empty.className = 'bp-empty-note';
+    empty.textContent = 'No eligible filled elements. Enable the image frame to make a key.';
+    sources.appendChild(empty);
+  }
+  section.appendChild(sources);
+  if (blockPlanKeyBlock().empty) {
+    const empty = document.createElement('div');
+    empty.className = 'bp-empty-note';
+    empty.textContent = 'Key Block is empty. Select an element or enable the image frame.';
+    section.appendChild(empty);
+  }
+  inspector.appendChild(section);
 }
 
 function appendBlockPlanCustomEditor(section) {
@@ -12398,8 +12601,11 @@ function renderBlockPlanInspector() {
   outputStatus.id = 'bp-output-status';
   preparationSection.append(outputPlan, outputStatus);
   inspector.appendChild(preparationSection);
-  $('bp-print-masters').disabled =
-    includedBlockPlanBlocks().length === 0 && STATE.blockPlan.includeGuide === false;
+  const emptyKey = STATE.blockPlan.keyBlock.included && blockPlanKeyBlock().empty;
+  $('bp-print-masters').disabled = emptyKey
+    || includedBlockPlanBlocks().length === 0 && STATE.blockPlan.includeGuide === false;
+  if (emptyKey) outputStatus.textContent =
+    'Included Key Block is empty. Select an element or enable the image frame.';
 }
 
 function renderBlockPlanSelectedDetails() {
@@ -12424,6 +12630,14 @@ function renderBlockPlanSelectedDetails() {
     return;
   }
   const block = selectedBlockPlanBlock();
+  if (block && block.role === 'key') {
+    const name = document.createElement('div');
+    name.className = 'bp-inspector-name';
+    name.textContent = 'Key Block';
+    details.appendChild(name);
+    appendBlockPlanKeyDetails(details);
+    return;
+  }
   if (!block) {
     const empty = document.createElement('div');
     empty.className = 'bp-empty-note';
@@ -12531,7 +12745,163 @@ function renderBlockPlanSelectedDetails() {
   }
 }
 
-function renderBlockPlanPreview() {
+function rasterizeBlockPlanKeySilhouette(source, settings, cropBounds, interiorSvg) {
+  const interior = cropBounds !== undefined;
+  const svg = new DOMParser().parseFromString(
+    interior ? interiorSvg : source.svg, 'image/svg+xml'
+  ).documentElement;
+  if (svg.localName !== 'svg') throw new Error('Key-block silhouette SVG is invalid');
+  svg.style.position = 'absolute';
+  svg.style.left = '-10000px';
+  svg.style.top = '0';
+  svg.style.visibility = 'hidden';
+  svg.style.pointerEvents = 'none';
+  svg.setAttribute('aria-hidden', 'true');
+  if (!interior) document.body.appendChild(svg);
+  let box;
+  try {
+    box = interior ? cropBounds : svg.getBBox();
+  } finally {
+    if (!interior) svg.remove();
+  }
+  if (![box.x, box.y, box.width, box.height].every(Number.isFinite)
+    || box.width <= 0 || box.height <= 0) {
+    throw new Error('Key-block silhouette has no measurable fill area');
+  }
+  const pixelsPerUnit = source.scale * BLOCK_PLAN_KEY_MASK_DPI;
+  const padding = 2 / pixelsPerUnit;
+  const left = Math.max(box.x - padding, source.bounds.x - padding);
+  const top = Math.max(box.y - padding, source.bounds.y - padding);
+  const right = Math.min(box.x + box.width + padding,
+    source.bounds.x + source.bounds.width + padding);
+  const bottom = Math.min(box.y + box.height + padding,
+    source.bounds.y + source.bounds.height + padding);
+  if (right <= left || bottom <= top) return Promise.resolve({ empty: true });
+  const bounds = interior ? cropBounds
+    : { x: left, y: top, width: right - left, height: bottom - top };
+  const width = Math.ceil(bounds.width * pixelsPerUnit);
+  const height = Math.ceil(bounds.height * pixelsPerUnit);
+  if (width * height > BLOCK_PLAN_KEY_MASK_MAX_PIXELS) {
+    throw new Error('Key-block silhouette exceeds the preview pixel limit');
+  }
+  svg.removeAttribute('style');
+  svg.setAttribute('viewBox', `${bounds.x} ${bounds.y} ${bounds.width} ${bounds.height}`);
+  svg.setAttribute('preserveAspectRatio', 'none');
+  svg.setAttribute('width', width);
+  svg.setAttribute('height', height);
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(new Blob(
+      [new XMLSerializer().serializeToString(svg)], { type: 'image/svg+xml' }
+    ));
+    const image = new Image();
+    image.onload = () => {
+      const canvas = document.createElement('canvas');
+      try {
+        canvas.width = width;
+        canvas.height = height;
+        const context = canvas.getContext('2d');
+        if (!context) throw new Error('Canvas is unavailable');
+        context.drawImage(image, 0, 0, width, height);
+        const pixels = context.getImageData(0, 0, width, height);
+        MokuriBlockPlan.normalizeKeyBlockMask(pixels.data, width, height, !interior,
+          interior ? settings.widthMm / 25.4 * BLOCK_PLAN_KEY_MASK_DPI
+            * BLOCK_PLAN_KEY_MIN_OPENING_WIDTHS : 0);
+        if (interior) {
+          resolve({ bounds, pixels, width, height });
+        } else {
+          context.putImageData(pixels, 0, 0);
+          resolve({ bounds, url: canvas.toDataURL('image/png') });
+        }
+      } catch (error) {
+        reject(error);
+      } finally {
+        canvas.width = canvas.height = 0;
+        URL.revokeObjectURL(url);
+      }
+    };
+    image.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error('Key-block silhouette could not be rasterized'));
+    };
+    image.src = url;
+  });
+}
+
+async function prepareBlockPlanKeyMasks(plan, settings, stillCurrent) {
+  let cache = _blockPlanKeyMaskCache.get(plan);
+  if (!cache) {
+    cache = new Map();
+    _blockPlanKeyMaskCache.set(plan, cache);
+  }
+  const masks = new Map();
+  for (const element of MokuriBlockPlan.getKeyBlockElements(plan)) {
+    if (!stillCurrent()) return masks;
+    const mode = MokuriBlockPlan.getKeyBlockElementMode(settings, element.id);
+    if (mode === 'none') continue;
+    const cacheKey = JSON.stringify([element.id, mode === 'all' ? settings.widthMm : 0]);
+    if (!cache.has(cacheKey)) {
+      const promise = (async () => {
+        await waitForBlockPlanPaint();
+        const source = MokuriBlockPlan.getKeyBlockSilhouette(plan, element.id);
+        const outside = await rasterizeBlockPlanKeySilhouette(source);
+        if (mode !== 'all' || outside.empty) return outside;
+        const regions = [];
+        for (const svg of source.interiorSvgs) {
+          const interior = await rasterizeBlockPlanKeySilhouette(
+            source, settings, outside.bounds, svg
+          );
+          regions.push(interior);
+        }
+        const { width, height, pixels } = regions[0];
+        pixels.data.set(MokuriBlockPlan.keyBlockInteriorMask(
+          regions.map(region => region.pixels.data), width, height,
+          settings.widthMm / 25.4 * BLOCK_PLAN_KEY_MASK_DPI
+        ));
+        const canvas = document.createElement('canvas');
+        try {
+          canvas.width = width;
+          canvas.height = height;
+          const context = canvas.getContext('2d');
+          if (!context) throw new Error('Canvas is unavailable');
+          context.putImageData(pixels, 0, 0);
+          return { ...outside, interiorUrls: [canvas.toDataURL('image/png')] };
+        } finally {
+          canvas.width = canvas.height = 0;
+        }
+      })().catch(error => {
+        cache.delete(cacheKey);
+        throw error;
+      });
+      cache.set(cacheKey, promise);
+    }
+    masks.set(element.id, await cache.get(cacheKey));
+  }
+  return masks;
+}
+
+async function renderBlockPlanKeyThumbnail(swatch) {
+  const plan = _blockPlan;
+  const settings = MokuriBlockPlan.normalizeKeyBlockSettings(STATE.blockPlan.keyBlock);
+  const current = () => swatch.isConnected && _blockPlan === plan;
+  try {
+    const masks = await prepareBlockPlanKeyMasks(plan, settings, current);
+    if (!current()) return;
+    swatch.innerHTML = MokuriBlockPlan.buildMasterSvg(plan, null, {
+      view: 'key-block', crop: 'paper', annotations: false, guides: false,
+      keyBlock: settings, keyBlockMasks: masks,
+      idPrefix: `bp-key-thumb-${++_blockPlanRenderSerial}`,
+    }).replace(/(<svg\b[^>]*?)\swidth="[^"]+"\sheight="[^"]+"/,
+      '$1 width="100%" height="100%"');
+  } catch (error) {
+    if (!current()) return;
+    swatch.textContent = '!';
+    swatch.title = `Key thumbnail unavailable: ${error.message}`;
+    swatch.setAttribute('aria-label', swatch.title);
+  }
+}
+
+async function renderBlockPlanPreview() {
+  const previewSerial = ++_blockPlanKeyPreviewSerial;
   const guideSelected = blockPlanGuideSelected();
   document.querySelectorAll('[data-bp-view]').forEach(button => {
     button.classList.toggle('active', button.dataset.bpView === _blockPlanView);
@@ -12543,49 +12913,57 @@ function renderBlockPlanPreview() {
   const master = $('bp-master');
   const previewSize = blockPlanPreviewSize();
   master.style.aspectRatio = `${previewSize.width} / ${previewSize.height}`;
-  if (guideSelected) {
-    const layout = calculateBlockPlanPrintLayout(_blockPlanPage);
-    master.innerHTML = `
-      <div class="bp-guide-preview">
-        <div class="bp-guide-preview-page"
-          style="position:absolute;width:${layout.page.width}in;height:${layout.page.height}in;transform-origin:0 0">
-          ${blockPlanGuideHtml(layout, true)}
-        </div>
-      </div>`;
-    updateBlockPlanPreviewZoom();
-    return;
-  }
-  if (!block && _blockPlanView !== 'physical-proof') {
+  if (!guideSelected && !block && _blockPlanView !== 'physical-proof') {
     master.innerHTML = '<div class="bp-empty-note">No block selected.</div>';
     updateBlockPlanPreviewZoom();
-    return;
-  }
-  if (_blockPlanView !== 'physical-proof') {
-    try {
-      master.innerHTML = blockPlanPrintPreviewHtml(block);
-      updateBlockPlanPreviewZoom();
-    } catch (error) {
-      master.innerHTML = '';
-      const message = document.createElement('div');
-      message.className = 'bp-empty-note';
-      message.textContent = `Block preview unavailable: ${error.message}`;
-      master.appendChild(message);
-    }
     return;
   }
   const includedBlockIds = _blockPlan.blocks
     .filter(blockPlanIncluded)
     .map(item => item.id);
   try {
+    const plan = _blockPlan;
+    const view = _blockPlanView;
+    const settings = MokuriBlockPlan.normalizeKeyBlockSettings(STATE.blockPlan.keyBlock);
+    let keyBlockMasks;
+    if ((guideSelected || view === 'physical-proof')
+      ? settings.included : block && block.role === 'key') {
+      master.innerHTML = '<div class="bp-empty-note">Preparing contour masks…</div>';
+      updateBlockPlanPreviewZoom();
+      keyBlockMasks = await prepareBlockPlanKeyMasks(
+        plan, settings, () => previewSerial === _blockPlanKeyPreviewSerial
+      );
+      if (previewSerial !== _blockPlanKeyPreviewSerial) return;
+    }
+    if (guideSelected) {
+      const layout = calculateBlockPlanPrintLayout(_blockPlanPage);
+      master.innerHTML = `
+        <div class="bp-guide-preview">
+          <div class="bp-guide-preview-page"
+            style="position:absolute;width:${layout.page.width}in;height:${layout.page.height}in;transform-origin:0 0">
+            ${blockPlanGuideHtml(layout, true, null, keyBlockMasks)}
+          </div>
+        </div>`;
+      updateBlockPlanPreviewZoom();
+      return;
+    }
+    if (view !== 'physical-proof') {
+      master.innerHTML = blockPlanPrintPreviewHtml(block, keyBlockMasks);
+      updateBlockPlanPreviewZoom();
+      return;
+    }
     master.innerHTML = MokuriBlockPlan.buildMasterSvg(
-      _blockPlan,
+      plan,
       block ? block.id : null,
       {
         method: _blockPlanTransfer,
-        view: _blockPlanView,
+        view,
         guides: _blockPlanGuides,
         annotations: true,
         includedBlockIds,
+        keyBlock: settings,
+        keyBlockMasks,
+        includeKeyBlock: settings.included,
         idPrefix: `mokuri-bp-${++_blockPlanRenderSerial}`,
       }
     ).replace(
@@ -12594,6 +12972,7 @@ function renderBlockPlanPreview() {
     );
     updateBlockPlanPreviewZoom();
   } catch (error) {
+    if (previewSerial !== _blockPlanKeyPreviewSerial) return;
     master.innerHTML = '';
     const message = document.createElement('div');
     message.className = 'bp-empty-note';
@@ -12782,11 +13161,12 @@ function renderBlockPlanWorkspace(rebuild) {
   if (rebuild !== false) {
     const previousKey = _blockPlanSelectedKey;
     _blockPlan = createCurrentBlockPlan();
-    _blockPlanSelectedKey = previousKey === BLOCK_PLAN_GUIDE_KEY
-      ? BLOCK_PLAN_GUIDE_KEY
+    _blockPlanSelectedKey = previousKey === BLOCK_PLAN_GUIDE_KEY || previousKey === 'key-block'
+      ? previousKey
       : _blockPlan.blocks.some(block => block.key === previousKey)
         ? previousKey
-        : (_blockPlan.blocks[0] ? _blockPlan.blocks[0].key : BLOCK_PLAN_GUIDE_KEY);
+        : (_blockPlan.blocks[0] ? _blockPlan.blocks[0].key
+          : BLOCK_PLAN_GUIDE_KEY);
     STATE.blockPlan.lastSummary = {
       blockCount: _blockPlan.blocks.filter(block => block.role === 'ink').length,
       paperName: _blockPlan.layout.paperName,
@@ -12814,11 +13194,12 @@ async function openBlockPlan() {
 
     const previousKey = _blockPlanSelectedKey;
     _blockPlan = createCurrentBlockPlan();
-    _blockPlanSelectedKey = previousKey === BLOCK_PLAN_GUIDE_KEY
-      ? BLOCK_PLAN_GUIDE_KEY
+    _blockPlanSelectedKey = previousKey === BLOCK_PLAN_GUIDE_KEY || previousKey === 'key-block'
+      ? previousKey
       : _blockPlan.blocks.some(block => block.key === previousKey)
         ? previousKey
-        : (_blockPlan.blocks[0] ? _blockPlan.blocks[0].key : BLOCK_PLAN_GUIDE_KEY);
+        : (_blockPlan.blocks[0] ? _blockPlan.blocks[0].key
+          : BLOCK_PLAN_GUIDE_KEY);
     const inkBlockCount = _blockPlan.blocks.filter(block => block.role === 'ink').length;
     STATE.blockPlan.lastSummary = {
       blockCount: inkBlockCount,
@@ -12846,6 +13227,7 @@ async function openBlockPlan() {
 function closeBlockPlan() {
   if (!$('block-plan-modal').classList.contains('visible')) return;
   resetBlockPlanPreviewGesture();
+  _blockPlanKeyPreviewSerial++;
   _blockPlanMergeSourceKey = null;
   _blockPlanDrag = null;
   clearBlockPlanDropIndicators();
@@ -12875,13 +13257,15 @@ function applyCustomPaper() {
 }
 
 function includedBlockPlanBlocks() {
-  return _blockPlan.blocks
+  const blocks = _blockPlan.blocks
     .filter(blockPlanIncluded)
     .sort((a, b) => {
       if (a.role !== b.role) return a.role === 'ink' ? -1 : 1;
       if (a.role === 'ink') return a.printOrder - b.printOrder;
       return a.sourceOrder - b.sourceOrder;
     });
+  if (STATE.blockPlan.keyBlock.included) blocks.push(blockPlanKeyBlock());
+  return blocks;
 }
 
 function escapeBlockPlanHtml(value) {
@@ -12915,6 +13299,12 @@ function blockPlanColorLabel(color) {
 }
 
 function blockPlanBlockInstruction(block) {
+  if (block.role === 'key') {
+    const settings = STATE.blockPlan.keyBlock;
+    return `${settings.widthMm.toFixed(1)} mm · ${
+      settings.defaultContourMode === 'outer' ? 'Outside only' : 'Outside + interior outlines'
+    }. Review fine details before carving. Ink first or last.`;
+  }
   if (block.role === 'paper') {
     return 'Reference mask only. Keep these regions unprinted so the selected paper remains visible.';
   }
@@ -12940,6 +13330,7 @@ function blockPlanGuideBlockHtml(block) {
   const colors = block.colors && block.colors.length ? block.colors : [block.color];
   const orderLabel = block.role === 'paper'
     ? 'Paper guide'
+    : block.role === 'key' ? ''
     : `${block.printOrder}.`;
   const swatches = colors.map(color => `
     <span class="bp-guide-swatch" style="background:${escapeBlockPlanHtml(color)}"></span>
@@ -12964,23 +13355,26 @@ function blockPlanGuideBlockHtml(block) {
     </div>`;
 }
 
-function blockPlanGuideProofSvg(blocks) {
+function blockPlanGuideProofSvg(blocks, keyBlockMasks) {
   return MokuriBlockPlan.buildMasterSvg(_blockPlan, null, {
     view: 'physical-proof',
     crop: 'paper',
     guides: false,
     annotations: false,
     includedBlockIds: blocks.map(block => block.id),
+    includeKeyBlock: blocks.some(block => block.role === 'key'),
+    keyBlock: STATE.blockPlan.keyBlock,
+    keyBlockMasks,
     idPrefix: `bp-guide-proof-${++_blockPlanRenderSerial}`,
   });
 }
 
-function blockPlanGuideHtml(layout, preview = false, proofUrl = null) {
+function blockPlanGuideHtml(layout, preview = false, proofUrl = null, keyBlockMasks) {
   const page = layout.page;
   const safe = blockPlanGuideFrame(page).safe;
   const blocks = includedBlockPlanBlocks();
-  const inkBlockCount = blocks.filter(block => block.role === 'ink').length;
-  const paperGuideCount = blocks.length - inkBlockCount;
+  const inkBlockCount = blocks.filter(block => block.role !== 'paper').length;
+  const paperGuideCount = blocks.filter(block => block.role === 'paper').length;
   const landscape = page.orientation === 'landscape';
   const twoColumns = blocks.length > 5;
   const split = Math.ceil(blocks.length / 2);
@@ -12989,7 +13383,7 @@ function blockPlanGuideHtml(layout, preview = false, proofUrl = null) {
     : [blocks];
   const proof = proofUrl
     ? `<img src="${escapeBlockPlanHtml(proofUrl)}" alt="Physical Proof of ${escapeBlockPlanHtml(_blockPlan.compositionName)}">`
-    : blockPlanGuideProofSvg(blocks).replace(
+    : blockPlanGuideProofSvg(blocks, keyBlockMasks).replace(
         /(<svg\b[^>]*?)\swidth="[^"]+"\sheight="[^"]+"/,
         '$1 width="100%" height="100%"'
       );
@@ -13206,8 +13600,8 @@ function calculateBlockPlanPrintLayout(pageType) {
 function blockPlanOutputSummary() {
   if (!_blockPlan) return '';
   const blocks = includedBlockPlanBlocks();
-  const inkBlockCount = blocks.filter(block => block.role === 'ink').length;
-  const paperGuideCount = blocks.length - inkBlockCount;
+  const inkBlockCount = blocks.filter(block => block.role !== 'paper').length;
+  const paperGuideCount = blocks.filter(block => block.role === 'paper').length;
   const layout = calculateBlockPlanPrintLayout(_blockPlanPage);
   const includeGuide = STATE.blockPlan.includeGuide !== false;
   const totalPages = blocks.length * layout.pageCount + (includeGuide ? 1 : 0);
@@ -13226,6 +13620,7 @@ function blockPlanOutputSummary() {
   return blocks.length || includeGuide
     ? `Block: ${blockOrientation} · `
       + `${inkBlockCount} included ink block${inkBlockCount === 1 ? '' : 's'}`
+      + (blocks.some(block => block.role === 'key') ? ' · key included' : '')
       + (paperGuideCount
         ? ` · ${paperGuideCount} paper guide${paperGuideCount === 1 ? '' : 's'}`
         : '')
@@ -13243,6 +13638,7 @@ function blockPlanRasterKey(blockId, resolution) {
     _blockPlanTransfer,
     _blockPlanMaster,
     resolution,
+    blockId === 'key-block' ? JSON.stringify(STATE.blockPlan.keyBlock) : '',
   ].join('|');
 }
 
@@ -13283,7 +13679,10 @@ function rasterizeBlockPlanSvg(svg, bounds, dpi) {
   });
 }
 
-function renderBlockPlanMasterRaster(blockId, dpi = 300) {
+function renderBlockPlanMasterRaster(blockId, dpi = 300, keyBlockMasks) {
+  const plan = _blockPlan;
+  const settings = MokuriBlockPlan.normalizeKeyBlockSettings(STATE.blockPlan.keyBlock);
+  const transfer = _blockPlanTransfer, master = _blockPlanMaster;
   let planCache = _blockPlanRasterCache.get(_blockPlan);
   if (!planCache) {
     planCache = new Map();
@@ -13293,18 +13692,23 @@ function renderBlockPlanMasterRaster(blockId, dpi = 300) {
   if (planCache.has(key)) return planCache.get(key);
   const promise = (async () => {
     const bounds = MokuriBlockPlan.getMasterBounds(
-      _blockPlan,
-      _blockPlanTransfer,
+      plan,
+      transfer,
       0
     );
-    const svg = MokuriBlockPlan.buildMasterSvg(_blockPlan, blockId, {
-      method: _blockPlanTransfer,
-      view: _blockPlanMaster,
+    const masks = blockId === 'key-block'
+      ? keyBlockMasks || await prepareBlockPlanKeyMasks(plan, settings, () => true)
+      : undefined;
+    const svg = MokuriBlockPlan.buildMasterSvg(plan, blockId, {
+      method: transfer,
+      view: master,
       guides: true,
       annotations: false,
       crop: 'master',
       cropPaddingIn: 0,
       idPrefix: `bp-print-raster-${++_blockPlanRasterSerial}`,
+      keyBlock: settings,
+      keyBlockMasks: masks,
     });
     return rasterizeBlockPlanSvg(svg, bounds, dpi);
   })().catch(error => {
@@ -13319,6 +13723,7 @@ function blockPlanPrintLabel(block, tileIndex, tileCount, layout) {
   const suffix = tileCount > 1 ? ` · Sheet ${tileIndex + 1} of ${tileCount}` : '';
   const prefix = block.role === 'paper'
     ? 'Paper Guide'
+    : block.role === 'key' ? 'Key'
     : `Block ${block.printOrder}`;
   return `
     <div class="bp-print-label"
@@ -13327,7 +13732,7 @@ function blockPlanPrintLabel(block, tileIndex, tileCount, layout) {
     </div>`;
 }
 
-function blockPlanPrintPreviewHtml(block) {
+function blockPlanPrintPreviewHtml(block, keyBlockMasks) {
   const layout = calculateBlockPlanPrintLayout(_blockPlanPage);
   const page = layout.page;
   const transfer = layout.frame.transfer;
@@ -13344,6 +13749,8 @@ function blockPlanPrintPreviewHtml(block) {
       crop: 'master',
       cropPaddingIn: 0,
       idPrefix: `bp-preview-${++_blockPlanRenderSerial}-${pageIndex}`,
+      keyBlock: STATE.blockPlan.keyBlock,
+      keyBlockMasks,
     }
   );
   if (layout.type === 'single') {
@@ -13397,6 +13804,11 @@ function releaseBlockPlanPrintUrls() {
 
 async function printBlockPlanMasters() {
   const blocks = includedBlockPlanBlocks();
+  if (blocks.some(block => block.role === 'key' && block.empty)) {
+    $('bp-output-status').textContent =
+      'Included Key Block is empty. Select an element or enable the image frame.';
+    return;
+  }
   const includeGuide = STATE.blockPlan.includeGuide !== false;
   if (!blocks.length && !includeGuide) return;
   const button = $('bp-print-masters');
@@ -13405,26 +13817,39 @@ async function printBlockPlanMasters() {
   releaseBlockPlanPrintUrls();
   const prepared = [];
   let guideProofUrl = null;
+  const previewSerial = _blockPlanKeyPreviewSerial;
+  const assertCurrent = () => {
+    if (previewSerial !== _blockPlanKeyPreviewSerial) {
+      throw new Error('Block Plan changed during print preparation. Print again.');
+    }
+  };
   try {
+    const masks = blocks.some(block => block.role === 'key')
+      ? await prepareBlockPlanKeyMasks(_blockPlan, STATE.blockPlan.keyBlock,
+          () => previewSerial === _blockPlanKeyPreviewSerial)
+      : undefined;
+    assertCurrent();
     for (let index = 0; index < blocks.length; index++) {
       const outputType = blocks[index].role === 'paper' ? 'paper guide' : 'block';
       status.textContent =
         `Preparing ${outputType} ${index + 1} of ${blocks.length}: ${blocks[index].name}…`;
-      const blob = await renderBlockPlanMasterRaster(blocks[index].id, 300);
+      const blob = await renderBlockPlanMasterRaster(blocks[index].id, 300, masks);
+      assertCurrent();
       const url = URL.createObjectURL(blob);
       _blockPlanPrintUrls.push(url);
       prepared.push({ block: blocks[index], url });
     }
     if (includeGuide) {
       status.textContent = 'Preparing the guide Physical Proof…';
-      const svg = blockPlanGuideProofSvg(blocks);
+      const svg = blockPlanGuideProofSvg(blocks, masks);
       const blob = await rasterizeBlockPlanSvg(svg, _blockPlan.layout.paper, 300);
+      assertCurrent();
       guideProofUrl = URL.createObjectURL(blob);
       _blockPlanPrintUrls.push(guideProofUrl);
     }
   } catch (error) {
     releaseBlockPlanPrintUrls();
-    status.textContent = `Print preparation failed: ${error.message}`;
+    $('bp-output-status').textContent = `Print preparation failed: ${error.message}`;
     button.disabled = false;
     return;
   }

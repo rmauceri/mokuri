@@ -920,6 +920,107 @@ The key block is optional and is distinct from registration.
 - **Kento** aligns the paper consistently across every block.
 - **A key block** carries selected printed outlines, contours, and fine detail.
 
+### Optional synthetic contour block
+
+Every Block Plan contains a **Key Block** tile after the other blocks and before
+the Carve & Inking Guide. It is unchecked by default and cannot be merged,
+reordered, or converted to Paper Reveal. Selecting it previews its transfer
+sheets even while excluded. The tile displays a contour thumbnail and ink color.
+
+Its detail pane contains a nominal 0.2–1.5 mm line width (initially 0.5 mm),
+an **Interior outlines** checkbox (off initially), an **Image frame** checkbox
+(off initially), an independent ink color in its own row, and one checkbox
+per eligible placed element. All eligible elements start selected;
+repeated instances are identified separately. There is no separate study toggle
+or per-element contour mode. Atmosphere, hanko, Paper-role-only elements, and
+stroke-only elements are not contour sources. Frame-only keys are allowed.
+The frame is inset inside the image boundary so its entire stroke stays visible.
+
+Settings and inclusion are saved with the composition. The earlier experimental
+study settings reset to the new defaults when loaded; enabling that study never
+implicitly opts an existing composition into production output.
+
+Outside only fills enclosed transparent holes before deriving contours; open
+indentations and diagonally exterior-connected gaps remain open. Each disconnected
+filled component still has its own outside contour. **Interior outlines** adds
+contours from each element's visible filled ink blocks, including boundaries
+between different inks and boundaries revealed by ordered Paper Reveal fills,
+without replacing the outside reference. Regions on the same combined ink block
+are unioned, so merging blocks removes their former internal color seams.
+Tiny enclosed openings whose longest span is less than twice the selected
+physical line width are filled in this interior reference. This suppresses
+traced pinholes that otherwise produce small circular rings. Isolated ink specks
+below the same span are omitted from the interior reference. Long narrow
+features and exterior-connected gaps remain. Neither mode copies authored strokes.
+Both modes normalize alpha coverage to binary before erosion, preventing partially
+covered seams between adjoining solid paths from becoming key lines.
+Outside-only reference masks include all filled zones of an ink-bearing element,
+including zones assigned to Paper Reveal. These regions can complete the form
+around separated ink details, such as the Koi with scales element's fin rays;
+omitting them would mistake those details for separate outside silhouettes.
+The outside key contour covers the full form even where a zone is Paper Reveal;
+the key supplies its own ink there. No filled color region is restored or
+converted to ink. Interior bands remain clipped to actual ordered ink coverage.
+
+Outside contours are derived from each element's combined filled silhouette.
+Interior contours use its separately visible ink-block regions, not individual
+paths. A 16-direction sampled circular erosion is subtracted from each reference,
+producing an inward band at the final physical scale. Interior regions each
+supply half the nominal width at shared ink boundaries, forming one centered
+full-width line rather than a double-width seam. Against Paper Reveal or an
+opening, the combined ink reference supplies the full nominal width on the ink
+side. All interior bands are unioned into one mask, not stacked.
+Widths below 0.5 mm show a carving caution; finer settings remain available.
+This is a conservative starting point, not a guaranteed carving minimum.
+Interior bands are prepared at 300 DPI with fractional-pixel alpha, then tinted
+and smoothly scaled for display. Their shape is not re-thresholded or eroded at
+preview resolution, preventing small previews from breaking lines into dots.
+Element transforms and composition rotation do not scale the selected physical
+width. Filters are bounded to each silhouette's bounding box. Outside-only masks
+and interior masks are cropped to each transformed silhouette and prepared at a fixed 300 DPI using
+browser SVG rasterization and exterior flood filling, independently of preview
+zoom. The crop includes padding beyond the composition so cropping does not
+invent lines along its edges. All references use the same crop and pixel grid.
+Mask preparation is cached per plan and element; interior masks additionally
+depend on the selected line width,
+with explicit errors for unsupported rendering or oversized masks; stale results
+cannot overwrite newer previews. Later-element occlusion and carve-cut masks
+apply to all contours after derivation. Ordered ink coverage and Paper Reveal
+additionally clip interior bands, not the full-form outside border.
+The element's own ordered filled geometry
+also participates in the interior references, avoiding new contours along freehand cuts or occlusion
+boundaries. Excluded source elements still occlude the elements behind them.
+
+This is an exploratory rendering, not certified carving geometry. Straight-edge
+sampling approximates the chosen width within 2%; prepared masks additionally
+have 300-DPI pixel quantization. Narrow or concave features and openings need
+visual review. Touching silhouettes can form wider seams,
+and existing authored outlines may overlap the new ink. Fine detail extraction,
+linework ownership transfer, seam refinement, and transparent ink simulation
+are not implemented. The frame is an independent border, not a carved element.
+
+The key is a separate synthetic output and never changes color-separation
+records or color-block order. When included, it prints immediately before the
+Guide using the same block dimensions, transfer orientation, kento, master
+crop, and printer-sheet tiling as color blocks. Block Surface, Carve Away, and
+isolated impression views are supported. Prepared outside masks are reused
+across previews, transfer masters, and proofs; printable rasters are keyed by
+the current key settings to avoid stale ink or line widths.
+
+An included key contributes to the Physical Proof and the Guide's reference
+proof and inking instructions. When excluded, these outputs remain unchanged.
+Output-sheet order does not dictate ink-impression order: the artist may print
+the key ink first or last. An empty key remains configurable, but inclusion
+without selected elements or a frame explicitly prevents export. Failed or
+superseded preparation never opens a partial print set.
+
+For reproducible feedback, export the individual composition as a `.mokuri` file
+and include a marked screenshot of the selected Key Block or Physical Proof showing the unexpected
+line. Include the element's displayed instance ID, contour mode, line width,
+preview zoom, and browser. The composition export retains the key settings.
+
+### Longer-term authored linework proposal
+
 Mokuri should inspect dark strokes and small detail shapes and propose a key
 block where the result appears useful.
 

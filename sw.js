@@ -1,6 +1,6 @@
 // Mokuri Studio — Service Worker (cache-first with background update)
-// KEEP IN SYNC with MOKURI_VERSION in index.html (mokuri-v114 → 1.14)
-const CACHE_NAME = 'mokuri-v114';
+// KEEP IN SYNC with MOKURI_VERSION in index.html (mokuri-v115 → 1.15)
+const CACHE_NAME = 'mokuri-v115';
 const APP_SHELL = [
   './',
   './index.html',
