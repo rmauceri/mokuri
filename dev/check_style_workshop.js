@@ -18,7 +18,16 @@ assert.deepEqual(core.map(p => p.presetId), [
 ]);
 for (const pack of ['kacho-e', 'moribana', 'pnw']) {
   assert.deepEqual(slots(`getPackPresetSlots('${pack}', MOKURI_GALLERY_PRESETS)`), [null, null, null, null]);
+  const atmospheres = slots(`[
+    ...getPackById('${pack}').atmospherePresets,
+    ...getPackById('core').atmospherePresets,
+  ]`);
+  assert.deepEqual(atmospheres.filter(p =>
+    p.background === 'none' && p.foreground === 'none' && p.mist === 0
+  ).map(p => p.id), ['open-paper'], 'Each style offers only the shared core empty-paper preset');
 }
+assert.ok(slots("getPackById('moribana').atmospherePresets")
+  .every(p => p.smoothHorizon === true), 'Ikebana studio atmospheres retain smooth horizons');
 assert.deepEqual(slots("getPackPresetSlots('core', MOKURI_GALLERY_PRESETS.slice().reverse())")
   .map(p => p.presetId), core.map(p => p.presetId), 'Manifest IDs preserve order independently of array order');
 run(`

@@ -91,7 +91,6 @@ registerPack({
   paletteIds: ['pnw-rainforest', 'pnw-salish-sea', 'pnw-cascade-dawn', 'pnw-autumn-river'],
   presetIds: null,
   atmospherePresets: [
-    { id: 'pnw-open-paper', name: 'Open Paper', nameJa: '\u767d\u7d19', background: 'none', foreground: 'none', horizon: 0.62, mist: 0, smoothHorizon: false },
     { id: 'pnw-coastal-fog', name: 'Coastal Fog', nameJa: '\u6d77\u9727', background: 'overcast', foreground: 'water', horizon: 0.62, mist: 1, smoothHorizon: false },
     { id: 'pnw-forest-rain', name: 'Forest Rain', nameJa: '\u68ee\u306e\u96e8', background: 'overcast', foreground: 'earth', horizon: 0.75, mist: 0, smoothHorizon: false },
     { id: 'pnw-alpine-dawn', name: 'Alpine Dawn', nameJa: '\u5c71\u306e\u6681', background: 'dawn', foreground: 'none', horizon: 0.72, mist: 0, smoothHorizon: false },

@@ -695,7 +695,9 @@ space can carry the arrangement.
 
 ### Ikebana atmosphere direction
 
-Clean Paper should remain the release default.
+Open Paper (the shared core preset) should remain the release default.
+Expansion packs do not need separate empty-paper equivalents. The remaining
+Ikebana studio presets retain their smooth-horizon setting.
 
 The current Display Niche preset uses night plus water, which reads more like
 an outdoor landscape than a tokonoma or interior display. Warm Studio, Cool
