@@ -2,7 +2,8 @@
 
 Photo to Blocks is Mokuri's standalone, local-first photo workbench.
 Serve this repository over HTTPS (or localhost) and open `/p2b/` relative to the
-site root. No build, account, or AI service is required. Open a JPEG, PNG, or
+site root. On Vercel, `/p2b` redirects to `/p2b/` so either address works.
+No build, account, or AI service is required. Open a JPEG, PNG, or
 WebP. In **Prepare the photo**, drag the crop corners to resize the frame or
 drag inside it to reposition. Choose an aspect ratio or freeform crop, rotate
 in quarter turns, and use **Straighten** and the thirds grid to level a horizon.
