@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Photo to Blocks · Mokuri Studio</title>
+  <script>
+    (() => {
+      const param = new URLSearchParams(window.location.search).get("clawpilotTheme");
+      const theme =
+        param || (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+      document.documentElement.setAttribute("data-theme", theme);
+    })();
+  </script>
+  <meta name="theme-color" content="#f7f4ef">
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" href="./icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="./icon-192.png">
+  <link rel="stylesheet" href="../block-plan-controls.css">
+  <link rel="stylesheet" href="./studio.css">
+  <script defer src="../block-plan-controls.js"></script>
+  <!-- A first visit may still be controlled by Studio's older root worker. -->
+  <script defer src="../block-plan-engine.js?p2b=3"></script>
+  <script type="module" src="./app.js"></script>
+</head>
+<body class="bp-workbench">
+  <header class="bp-topbar topbar">
+    <a href="../" class="brand" aria-label="Mokuri Studio home"><img src="./icon.svg" width="26" height="26" alt=""> Mokuri Studio</a>
+    <h1 class="bp-title">Photo to Blocks</h1><span class="bp-composition-name" id="plan-name"></span><span id="save-state" role="status"></span>
+    <div class="actions"><button class="bp-back" id="import">Open photo</button><button class="bp-back" id="prepare-again" hidden>Prepare photograph…</button><button class="bp-back" id="project-open">Open plan</button><button class="bp-back" id="project-save" disabled>Save plan file</button></div>
+    <input type="file" id="photo-file" accept="image/jpeg,image/png,image/webp" hidden>
+    <input type="file" id="plan-file" accept=".p2b,application/json" hidden>
+  </header>
+  <main class="bp-main">
+    <aside class="bp-panel bp-list-panel"><div class="bp-panel-head"><h2 class="bp-panel-title">Block Plan</h2><p class="bp-panel-subtitle" id="summary">No photo yet</p></div>
+      <div class="bp-block-list" id="blocks"></div><div class="bp-block-details" id="detail"></div>
+    </aside>
+    <section class="bp-panel bp-preview-panel" aria-label="Print preview">
+      <nav class="bp-preview-toolbar" id="views" aria-label="Preview mode">
+        <button class="bp-view-btn active" data-view="proof" aria-pressed="true">Physical Proof</button>
+        <button class="bp-view-btn" data-view="keep" aria-pressed="false">Block Surface</button>
+        <button class="bp-view-btn" data-view="away" aria-pressed="false">Carve Away</button>
+        <button class="bp-view-btn active" id="guides" aria-pressed="true">Guides</button>
+        <span class="bp-preview-spacer"></span><span class="bp-preview-zoom-value" id="zoom-value">100%</span>
+        <button class="bp-view-btn" id="zoom-in" aria-label="Zoom in" title="Zoom in (+)">+</button><button class="bp-view-btn" id="zoom-out" aria-label="Zoom out" title="Zoom out (−)">−</button><button class="bp-view-btn" id="fit" aria-label="Fit to view" title="Fit to view (0)">⊡</button>
+      </nav>
+      <div id="stage" class="bp-preview-stage" tabindex="0" aria-label="Print preview. Drag to pan. Scroll or pinch to zoom."><div id="empty">
+        <img src="./icon.svg" width="56" height="56" alt="">
+        <h2>From photograph to printing blocks</h2>
+        <p>Choose a photo, plan your inks, and prepare registered sheets for carving. Your image stays on this device.</p>
+        <button id="start" class="primary">Choose a photograph</button>
+      </div><div id="preview-content" class="bp-preview-content" hidden><div class="bp-master" id="master"></div></div></div>
+      <div id="edit-bar" hidden>
+        <button id="reassign" aria-pressed="false">Reassign shape…</button><span id="region-info"></span>
+        <label id="target-label" hidden>Move to <select id="target"></select></label><button id="move" hidden>Apply</button>
+        <button id="undo" disabled>Undo</button><button id="redo" disabled>Redo</button>
+      </div>
+    </section>
+    <aside class="bp-panel bp-inspector-panel"><div class="bp-panel-head"><h2 class="bp-panel-title">Physical output</h2><p class="bp-panel-subtitle">Layout and registration · actual size</p></div>
+      <div class="bp-inspector-content"><div id="layout" class="bp-layout-section"></div><div id="output" class="bp-layout-section"></div></div>
+      <div class="bp-inspector-actions"><button class="bp-print-action" id="print-plan" disabled>Print Block Plan</button></div>
+    </aside>
+  </main>
+  <footer><span id="status" role="status" aria-live="polite">JPEG, PNG or WebP · local processing</span></footer>
+  <div id="print-sheets"></div>
+  <style id="print-size"></style>
+  <dialog id="prepare" aria-labelledby="prepare-title"><form method="dialog">
+    <div class="prep-heading"><h2 id="prepare-title">Photo to block plan</h2><p id="source-name" class="hint"></p></div>
+    <div class="prep-grid">
+    <section aria-labelledby="prep-photo-title">
+    <div class="prep-section-head"><h3 id="prep-photo-title">Prepare the photo</h3></div>
+    <div class="photo-mat"><div id="frame-stage"><canvas id="source-preview" aria-label="Photograph with editable crop"></canvas>
+      <div id="crop-box" tabindex="0" aria-label="Move crop. Use arrow keys or drag.">
+        <button type="button" data-corner="nw" aria-label="Resize top left corner with arrow keys"></button>
+        <button type="button" data-corner="ne" aria-label="Resize top right corner with arrow keys"></button>
+        <button type="button" data-corner="sw" aria-label="Resize bottom left corner with arrow keys"></button>
+        <button type="button" data-corner="se" aria-label="Resize bottom right corner with arrow keys"></button>
+      </div></div></div>
+    <fieldset id="frame-tools"><legend>Frame photograph</legend>
+      <div class="row"><label>Aspect ratio <select id="crop"><option value="original">Original</option><option value="free">Freeform</option><option value="1">Square</option><option value="1.5">3 : 2 landscape</option><option value="0.666667">2 : 3 portrait</option><option value="1.777778">16 : 9 panoramic</option></select></label>
+      <button type="button" id="turn-left" aria-label="Rotate left 90 degrees">↶ 90°</button><button type="button" id="turn-right" aria-label="Rotate right 90 degrees">↷ 90°</button>
+      <button type="button" id="center-crop">Center crop</button><button type="button" id="reset-crop">Reset frame</button></div>
+      <label>Straighten <input id="straighten" type="range" min="-15" max="15" step=".25" value="0"> <output id="angle" for="straighten">0°</output></label>
+      <p class="hint">Drag a corner to crop or drag inside to reposition. Arrow keys nudge the focused frame or corner. Use the grid to level the horizon.</p>
+    </fieldset>
+    <fieldset id="brush-tools" hidden><legend>Interpretation guides</legend>
+      <div class="row"><label>Detail brush <select id="guide-tool"><option value="none">Off · edit crop</option>
+        <option value="keep">Keep local detail</option><option value="quiet">Quiet this area</option></select></label>
+        <button type="button" id="undo-guide" disabled>Undo last guide</button></div>
+      <p class="hint">Brush the cropped photo to keep or quiet detail. Turn the brush off to frame the photo again.</p>
+    </fieldset>
+    </section>
+    <section aria-labelledby="prep-plan-title">
+    <div class="prep-section-head"><h3 id="prep-plan-title">Plan &amp; preview the blocks</h3></div>
+    <div id="study-proof" aria-label="Block plan preview" role="group">
+      <button type="button" id="generate">Preview</button>
+      <figure id="ink-proof" hidden><figcaption>Ink proof</figcaption><canvas id="ink-study" aria-label="Proposed ink proof"></canvas></figure>
+    </div>
+    <div class="study-summary"><span id="study-description"></span><span id="study-swatches"></span></div>
+    <fieldset class="plan-options"><legend>Block settings</legend>
+    <div class="fields"><label>Block plan approach <select id="carving-detail">
+      <option value="interpret" selected>Print interpretation</option>
+      <option value="bold">Bold · large shapes</option><option value="balanced">Balanced · grouped shapes</option>
+      <option value="fine">Fine · smaller shapes</option><option value="pixel">Photographic · pixel separation</option>
+    </select></label>
+    <label>Target ink blocks <select id="budget"><option>1</option><option>2</option><option>3</option><option>4</option><option selected>5</option><option>6</option><option>7</option><option>8</option></select></label></div>
+    <p class="hint">Inks are sampled from the cropped photo. Unprinted paper does not need a block.</p>
+    <label id="smooth-label" hidden><input type="checkbox" id="smooth" checked> Smooth isolated pixels</label>
+    </fieldset></section></div>
+    <div class="prep-actions"><p class="hint" id="prepare-note" role="status">Preview the ink shapes before creating a block plan.</p>
+      <button id="cancel-prep" value="cancel">Cancel</button><button type="button" id="use-plan" class="primary" disabled>Use this plan</button></div>
+  </form></dialog>
+  <dialog id="carve-review" aria-labelledby="review-name">
+    <h2 id="review-name">Carving review</h2>
+    <p class="hint" id="review-scale"></p>
+    <div class="row">
+      <label>Minimum island <select id="review-area"><option value="0.25">0.25 mm²</option><option value="1">1 mm²</option><option value="2">2 mm²</option><option value="4">4 mm²</option></select></label>
+      <label>Tool width <select id="review-width"><option value="0.3">0.3 mm</option><option value="0.6">0.6 mm</option><option value="1">1 mm</option><option value="1.5">1.5 mm</option></select></label>
+      <label><input type="checkbox" id="review-actual"> Print-size view</label>
+      <label><input type="checkbox" id="review-overlay" checked> Highlight warnings</label>
+    </div>
+    <div class="review-pair">
+      <figure><figcaption id="before-caption"></figcaption><div class="block-scroll"><canvas id="before-block"></canvas></div></figure>
+      <figure><figcaption>Proposed block · click an ink shape</figcaption><div class="block-scroll"><canvas id="after-block"></canvas></div></figure>
+    </div>
+    <div class="hint">Gold: small island · Red: narrow raised ink · Blue: narrow carved gap. Width estimates can include pointed tips. Highlights never print.</div>
+    <p id="review-stats" role="status"></p><p id="review-selection" class="hint"></p>
+    <div class="row">
+      <button id="review-restore">Restore reference shape</button><button id="review-protect">Skip shape in this merge</button><button id="review-widen">Widen shape</button>
+      <button id="review-merge">Preview fleck merge</button><button id="review-reset">Reset preview</button>
+    </div>
+    <div class="actions"><button id="review-cancel">Cancel</button><button class="primary" id="review-apply">Apply review</button></div>
+  </dialog>
+  <noscript>This studio requires JavaScript to process photographs on your device.</noscript>
+</body>
+</html>

@@ -1,6 +1,6 @@
 // Mokuri Studio — Service Worker (cache-first with background update)
-// KEEP IN SYNC with MOKURI_VERSION in index.html (mokuri-v115 → 1.15)
-const CACHE_NAME = 'mokuri-v115';
+// KEEP IN SYNC with MOKURI_VERSION in index.html (mokuri-v117 → 1.17)
+const CACHE_NAME = 'mokuri-v117';
 const APP_SHELL = [
   './',
   './index.html',
@@ -56,10 +56,13 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   // Only handle same-origin GET requests
   if (e.request.method !== 'GET') return;
-  if (!e.request.url.startsWith(self.location.origin)) return;
+  const url = new URL(e.request.url);
+  const photoPath = new URL('p2b/', self.registration.scope).pathname;
+  if (url.origin !== self.location.origin || url.pathname === photoPath.slice(0, -1)
+    || url.pathname.startsWith(photoPath)) return;
 
   e.respondWith(
-    caches.match(e.request).then(cached => {
+    caches.open(CACHE_NAME).then(cache => cache.match(e.request)).then(cached => {
       // Serve from cache immediately if available
       const fetchPromise = fetch(e.request).then(response => {
         // Update cache with fresh copy (stale-while-revalidate)
