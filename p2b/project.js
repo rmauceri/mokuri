@@ -44,8 +44,9 @@ export function validate(p) {
       (f.straighten!==undefined && (!Number.isFinite(f.straighten) || Math.abs(f.straighten)>15)) ||
       ![0,90,180,270].includes(f.rotation) || !Number.isFinite(f.position) || f.position<0 || f.position>100 ||
       !Number.isInteger(f.budget) || f.budget<1 || f.budget>8 || typeof f.smooth!=='boolean' ||
-      (f.detail!==undefined && !['pixel','fine','balanced','bold','interpret'].includes(f.detail)) ||
-      (f.detail==='interpret' && (p.inks.length>f.budget || !['photo','auto','blossom','woodland','tonal'].includes(f.recipe))) ||
+      (f.detail!==undefined && !['pixel','fine','balanced','bold','interpret','directional'].includes(f.detail)) ||
+      (['interpret','directional'].includes(f.detail) && p.inks.length>f.budget) ||
+      (f.detail==='interpret' && !['photo','auto','blossom','woodland','tonal'].includes(f.recipe)) ||
       (f.hints!==undefined && (!Array.isArray(f.hints) || f.hints.length>MAX_HINTS || f.hints.some(s=>
         !s || !['keep','quiet'].includes(s.tool) || !Array.isArray(s.points) || !s.points.length || s.points.length>MAX_HINT_POINTS ||
         s.points.some(pt=>!Array.isArray(pt) || pt.length!==2 || pt.some(v=>!Number.isFinite(v)||v<0||v>1)))))) invalid();

@@ -9,7 +9,7 @@ const engine = globalThis.MokuriBlockPlan, controls = globalThis.MokuriBlockCont
 let plan, selected=0, view='proof', guides=true, region=null, busy=false, serial=0;
 let guideSelected=false, printJob=null;
 let source=null, bitmap=null, sourceName='', custom=false, picking=false, combining=false;
-let prepared=null, hints=[], drawing=null;
+let prepared=null, hints=[], drawing=null, explicitBudget=false;
 const framedPreview=document.createElement('canvas');
 let countsFor, counts, cached, past=[], future=[];
 const viewport=controls.preview($('stage'),$('master'),sizePreview,{enabled:()=>!!plan,onTap:pickShape});
@@ -25,25 +25,33 @@ function status(message,error=false) {
 }
 function errorMessage(error) { return error instanceof Error ? error.message : String(error); }
 function updatePrepActions() {
+  for(const el of $('prepare').querySelectorAll('fieldset,#frame-stage')) el.inert=busy;
   $('generate').disabled=busy || !!prepared;
   $('use-plan').disabled=busy || !prepared;
   $('cancel-prep').disabled=busy;
 }
-async function task(job) {
+async function task(job,activity) {
   if (busy) return;
   const previewFocused=$('prepare').open && document.activeElement===$('generate');
   busy=true;
   document.querySelector('main').inert=true;
   document.querySelector('header').inert=true;
-  $('prepare').querySelector('form').inert=true;
   updatePrepActions();
-  try { await job(); }
+  const notice=$('prepare').open?$('preview-activity'):$('open-activity');
+  try {
+    if(activity) {
+      notice.textContent=activity;
+      // Paint the status before synchronous canvas rendering or pixel readback.
+      if(!document.hidden) await new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0)));
+    }
+    await job();
+  }
   catch (e) {
     status(errorMessage(e),true);
     if ($('prepare').open) $('prepare-note').textContent=errorMessage(e);
   } finally {
+    if(activity) notice.textContent='';
     busy=false; document.querySelector('main').inert=false; document.querySelector('header').inert=false;
-    $('prepare').querySelector('form').inert=false;
     updatePrepActions();
     if(previewFocused && $('prepare').open) $(prepared?'use-plan':'generate').focus({preventScroll:true});
   }
@@ -333,18 +341,24 @@ function render() {
   $('undo').disabled=!past.length; $('redo').disabled=!future.length;
 }
 
+const supportsGuides=detail=>detail==='interpret' || detail==='directional';
 function framing() {
   const detail=$('carving-detail').value;
   return {...frame.state(),budget:Number($('budget').value),smooth:$('smooth').checked,detail,
-    ...(detail==='interpret'?{recipe:'photo',hints:[...hints]}:{})};
+    ...(detail==='interpret'?{recipe:'photo'}:{}),...(supportsGuides(detail)?{hints:[...hints]}:{})};
 }
 function prepControls() {
-  const interpret=$('carving-detail').value==='interpret';
-  $('brush-tools').hidden=!interpret;
+  const detail=$('carving-detail').value, guided=supportsGuides(detail);
+  $('brush-tools').hidden=!guided;
+  $('guide-hint').textContent=detail==='directional'?
+    'Keep favors cuts along nearby highlights. Quiet leaves the brushed area uncut.':'Brush the cropped photo to keep or quiet detail. Turn the brush off to frame the photo again.';
+  $('approach-hint').textContent=detail==='directional'?
+    'Broad ink shapes with paper cuts that follow highlights. More inks divide the shapes without adding more cuts.':
+    'Inks are sampled from the cropped photo. Unprinted paper does not need a block.';
   $('smooth-label').hidden=$('carving-detail').value!=='pixel';
   $('ink-proof').hidden=$('study-description').hidden=$('study-swatches').hidden=!prepared;
   $('generate').hidden=!!prepared;
-  const brush=interpret && $('guide-tool').value!=='none';
+  const brush=guided && $('guide-tool').value!=='none';
   $('source-preview').classList.toggle('brush',brush);
   $('crop-box').hidden=$('frame-tools').hidden=brush;
   $('undo-guide').disabled=!hints.length;
@@ -394,7 +408,7 @@ new ResizeObserver(([{contentRect:{width,height}}])=>{
 }).observe(guideCanvas);
 guideCanvas.onpointerdown=e=>{
   const tool=$('guide-tool').value;
-  if(busy || drawing || e.button!==0 || !e.isPrimary || $('carving-detail').value!=='interpret' || tool==='none') return;
+  if(busy || drawing || e.button!==0 || !e.isPrimary || !supportsGuides($('carving-detail').value) || tool==='none') return;
   if(hints.length>=MAX_HINTS) { $('prepare-note').textContent=`Use Undo last guide before adding more than ${MAX_HINTS} guides.`; return; }
   guideCanvas.setPointerCapture(e.pointerId);drawing={tool,points:[guidePoint(e)]};drawSource();
 };
@@ -417,7 +431,7 @@ function changePrepView(invalidate) {
   if(cropped!==$('crop-box').hidden) drawSource(true);
 }
 $('guide-tool').onchange=()=>changePrepView(false);
-$('budget').onchange=invalidateStudy;
+$('budget').onchange=()=>{ explicitBudget=true;invalidateStudy(); };
 $('smooth').onchange=invalidateStudy;
 
 function drawStudy(canvas,model) {
@@ -447,6 +461,7 @@ async function prepare(blob,name,f) {
   bitmap?.close(); bitmap=decoded; source=blob; sourceName=name;
   $('source-name').textContent=`${name} · ${bitmap.width} × ${bitmap.height} px`;
   frame.load(bitmap,f);
+  explicitBudget=blob===plan?.source;
   $('budget').value=f.budget; $('smooth').checked=f.smooth;
   $('carving-detail').value=f.detail??'pixel'; $('guide-tool').value='none';
   prepared=drawing=null;hints=[...(f.hints??[])];prepControls();
@@ -468,6 +483,7 @@ async function generate() {
   const reprocess=source===plan?.source, settings=reprocess?plan.settings:{...defaults};
   const size=layoutFor({settings,width:canvas.width,height:canvas.height}).image;
   $('prepare-note').textContent=f.detail==='interpret'?'Composing light, middle and dark masses, then cutting ink shapes…':
+    f.detail==='directional'?'Separating broad ink shapes and carving directional highlights…':
     f.detail==='pixel'?'Separating colors locally…':'Grouping neighboring shapes, then choosing inks…';
   const image=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height);
   const result=await runWorker({kind:'propose',rgba:image.data,width:image.width,height:image.height,
@@ -487,7 +503,7 @@ function acceptProposal(next) {
 }
 
 $('import').onclick=$('start').onclick=()=>$('photo-file').click();
-$('prepare-again').onclick=()=>task(()=>prepare(plan.source,plan.name,plan.framing));
+$('prepare-again').onclick=()=>task(()=>prepare(plan.source,plan.name,plan.framing),'Opening photograph…');
 $('print-plan').onclick=()=>task(async()=>{
   const action=$('print-plan');
   action.disabled=true;action.textContent='Preparing sheets…';
@@ -521,7 +537,7 @@ function finishPrint() {
     releasePrint();
   status('Print dialog closed.');
 }
-$('photo-file').onchange=e=>{ const file=e.target.files[0]; e.target.value=''; if (file) task(()=>prepare(file,file.name,originalFraming)); };
+$('photo-file').onchange=e=>{ const file=e.target.files[0]; e.target.value=''; if (file) task(()=>prepare(file,file.name,originalFraming),'Opening photograph…'); };
 $('project-open').onclick=()=>$('plan-file').click();
 $('plan-file').onchange=e=>{
   const file=e.target.files[0]; e.target.value='';
@@ -534,8 +550,11 @@ $('plan-file').onchange=e=>{
 $('project-save').onclick=()=>task(async()=>{ download(await pack(plan),`${stem()}.p2b`); status('Portable plan saved, including the original photo.'); });
 $('prepare').addEventListener('cancel',e=>{ if (busy) e.preventDefault(); });
 $('prepare').addEventListener('close',()=>{ bitmap?.close();frame.release();bitmap=null; source=null;prepared=drawing=null;hints=[]; });
-$('carving-detail').onchange=()=>changePrepView(true);
-$('generate').onclick=()=>task(generate);
+$('carving-detail').onchange=()=>{
+  if(!explicitBudget) $('budget').value=$('carving-detail').value==='directional'?3:originalFraming.budget;
+  changePrepView(true);
+};
+$('generate').onclick=()=>task(generate,'Preparing ink preview…');
 $('use-plan').onclick=()=>task(()=>acceptProposal(prepared));
 $('move').onclick=()=>{
   if (!region) return;

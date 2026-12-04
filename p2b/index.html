@@ -62,6 +62,7 @@
     </aside>
   </main>
   <footer><span id="status" role="status" aria-live="polite">JPEG, PNG or WebP · local processing</span></footer>
+  <div class="photo-activity" id="open-activity" role="status"></div>
   <div id="print-sheets"></div>
   <style id="print-size"></style>
   <dialog id="prepare" aria-labelledby="prepare-title"><form method="dialog">
@@ -87,24 +88,26 @@
       <div class="row"><label>Detail brush <select id="guide-tool"><option value="none">Off · edit crop</option>
         <option value="keep">Keep local detail</option><option value="quiet">Quiet this area</option></select></label>
         <button type="button" id="undo-guide" disabled>Undo last guide</button></div>
-      <p class="hint">Brush the cropped photo to keep or quiet detail. Turn the brush off to frame the photo again.</p>
+      <p class="hint" id="guide-hint">Brush the cropped photo to keep or quiet detail. Turn the brush off to frame the photo again.</p>
     </fieldset>
     </section>
     <section aria-labelledby="prep-plan-title">
     <div class="prep-section-head"><h3 id="prep-plan-title">Plan &amp; preview the blocks</h3></div>
     <div id="study-proof" aria-label="Block plan preview" role="group">
       <button type="button" id="generate">Preview</button>
+      <div class="photo-activity" id="preview-activity" role="status"></div>
       <figure id="ink-proof" hidden><figcaption>Ink proof</figcaption><canvas id="ink-study" aria-label="Proposed ink proof"></canvas></figure>
     </div>
     <div class="study-summary"><span id="study-description"></span><span id="study-swatches"></span></div>
     <fieldset class="plan-options"><legend>Block settings</legend>
     <div class="fields"><label>Block plan approach <select id="carving-detail">
       <option value="interpret" selected>Print interpretation</option>
+      <option value="directional">Directional Cut</option>
       <option value="bold">Bold · large shapes</option><option value="balanced">Balanced · grouped shapes</option>
       <option value="fine">Fine · smaller shapes</option><option value="pixel">Photographic · pixel separation</option>
     </select></label>
     <label>Target ink blocks <select id="budget"><option>1</option><option>2</option><option>3</option><option>4</option><option selected>5</option><option>6</option><option>7</option><option>8</option></select></label></div>
-    <p class="hint">Inks are sampled from the cropped photo. Unprinted paper does not need a block.</p>
+    <p class="hint" id="approach-hint">Inks are sampled from the cropped photo. Unprinted paper does not need a block.</p>
     <label id="smooth-label" hidden><input type="checkbox" id="smooth" checked> Smooth isolated pixels</label>
     </fieldset></section></div>
     <div class="prep-actions"><p class="hint" id="prepare-note" role="status">Preview the ink shapes before creating a block plan.</p>

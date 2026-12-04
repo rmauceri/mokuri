@@ -2,13 +2,15 @@ import { propose } from './regions.js';
 import { reviewBlock } from './carving.js';
 import { separate } from './separation.js';
 import { interpret } from './interpret.js';
+import { directionalCut } from './directional.js';
 self.onmessage = ({data}) => {
   try {
     if (data.kind==='review') {
       const r=reviewBlock(data.labels,data.width,data.height,data.ids,data.mm,data.area,data.minWidth,data.protectedPixels);
       self.postMessage(r,[r.flags.buffer,r.candidates.buffer]);
     } else if (data.kind==='propose') {
-      const r=data.detail==='interpret' ? interpret(data.rgba,data.width,data.height,data.mm,data.hints,data.budget)
+      const method=data.detail==='interpret'?interpret:data.detail==='directional'?directionalCut:null;
+      const r=method ? method(data.rgba,data.width,data.height,data.mm,data.hints,data.budget)
         : propose(data.rgba,data.width,data.height,data.budget,data.detail,data.mm,data.smooth);
       self.postMessage(r,r.reference?[r.labels.buffer,r.reference.buffer]:[r.labels.buffer]);
     } else if (data.kind===undefined && data.detail===undefined && data.mm===undefined) {

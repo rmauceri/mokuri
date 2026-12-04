@@ -101,6 +101,11 @@ dialog::backdrop { background:var(--cp-text-soft); opacity:.6 }
 dialog h2 { margin:0 }.actions { justify-content:flex-end }
 #prepare { width:min(1180px,96vw);height:min(740px,94dvh);max-height:94dvh;padding:0;overflow:hidden;--prep-mat-height:clamp(150px,30dvh,275px) }
 #prepare form { height:100%;display:grid;grid-template-rows:auto minmax(0,1fr) auto }
+.photo-activity { position:fixed;inset:0;margin:auto;width:max-content;height:max-content;max-width:90vw;pointer-events:none;z-index:10 }
+.photo-activity:not(:empty) { display:flex;align-items:center;gap:10px;padding:12px 18px;background:var(--cp-bg-elevated);color:var(--cp-text);border:1px solid var(--cp-border-strong);border-radius:var(--radius);box-shadow:var(--cp-shadow);font-weight:600 }
+.photo-activity:not(:empty)::before { content:'';width:1em;height:1em;border:2px solid var(--cp-border);border-top-color:var(--cp-accent);border-radius:50%;animation:photo-spin .8s linear infinite }
+@keyframes photo-spin { to { transform:rotate(1turn) } }
+@media (prefers-reduced-motion:reduce) { .photo-activity:not(:empty)::before { animation:none } }
 .prep-heading,.prep-section-head { display:flex;align-items:center;justify-content:space-between;gap:12px }
 .prep-heading { padding:12px 16px;border-bottom:1px solid var(--cp-border) }
 .prep-heading h2 { font-size:18px;flex-shrink:0 }
@@ -141,7 +146,8 @@ dialog h2 { margin:0 }.actions { justify-content:flex-end }
 #crop-box [data-corner=nw],#crop-box [data-corner=se] {cursor:nwse-resize}
 #crop-box [data-corner=ne],#crop-box [data-corner=sw] {cursor:nesw-resize}
 #source-preview.brush { cursor:var(--guide-cursor,pointer); touch-action:none }
-#study-proof { height:clamp(200px,44dvh,375px);grid-template:minmax(0,1fr) / minmax(0,1fr) }
+#study-proof { position:relative;height:clamp(200px,44dvh,375px);grid-template:minmax(0,1fr) / minmax(0,1fr) }
+#preview-activity { position:absolute;max-width:100% }
 #ink-proof { margin:0;place-self:stretch;display:grid;grid-template-rows:auto minmax(0,1fr);gap:4px }
 #ink-proof figcaption { font-size:12px;font-weight:600 }
 #ink-study { width:100%;height:100%;min-width:0;object-fit:contain;display:block }

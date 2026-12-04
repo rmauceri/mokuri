@@ -1,8 +1,8 @@
 const BASE = new URL('./',self.location.href);
 const PREFIX = `p2b:${BASE.pathname}:`;
-const CACHE = `${PREFIX}21`;
+const CACHE = `${PREFIX}24`;
 const SHELL = ['./','./index.html','./studio.css','./app.js','./output.js','./project.js',
-  './separation.js','./regions.js','./contours.js','./interpret.js','./study-inks.js','./framing.js','./carving.js','./review.js','./worker.js','./manifest.json','./icon.svg','./icon-192.png','./icon-512.png',
+  './separation.js','./regions.js','./contours.js','./interpret.js','./directional.js','./study-grid.js','./study-inks.js','./framing.js','./carving.js','./review.js','./worker.js','./manifest.json','./icon.svg','./icon-192.png','./icon-512.png',
   '../assets/palette-catalog.js','../block-plan-controls.js','../block-plan-controls.css','../block-plan-engine.js?p2b=3'].map(path=>new URL(path,BASE).href);
 self.addEventListener('install',event=>{
   // Keep open workbenches on their current shell until their tabs close.

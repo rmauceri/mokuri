@@ -1,5 +1,6 @@
 import { MAX_EDGE } from './separation.js';
-import { sample, pixelReference } from './regions.js';
+import { sample } from './regions.js';
+import { components, guidance, studyResult } from './study-grid.js';
 import { photoInks, blossomPhotoInks } from './study-inks.js';
 
 // The study is composed on a common long edge, independent of camera resolution.
@@ -77,21 +78,6 @@ function abstract(src,w,h,radius) {
   return out;
 }
 
-function components(ids,w,visit) {
-  const seen=new Uint8Array(ids.length),q=new Int32Array(ids.length);
-  for(let start=0;start<ids.length;start++) {
-    if(seen[start]) continue;
-    const id=ids[start]; let n=1,x0=w,x1=0,y0=Infinity,y1=0;
-    q[0]=start; seen[start]=1;
-    function add(i) { if(!seen[i] && ids[i]===id) { seen[i]=1; q[n++]=i; } }
-    for(let k=0;k<n;k++) {
-      const p=q[k],x=p%w,y=p/w|0;
-      x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y);
-      if(x) add(p-1);if(x+1<w) add(p+1);if(p>=w) add(p-w);if(p+w<ids.length) add(p+w);
-    }
-    visit(id,q.subarray(0,n),Math.max(x1-x0+1,y1-y0+1));
-  }
-}
 function quantile(hist,n,f) {
   let count=0;for(let i=0;i<hist.length;i++) { count+=hist[i]; if(count>=(n-1)*f+1) return i; }
   return hist.length-1;
@@ -141,28 +127,6 @@ function blossomRoles(fine,broad,opaque,w,h) {
   return ids;
 }
 
-// Brush points live in normalized coordinates of the prepared crop.
-function guidance(hints,w,h) {
-  const mask=new Float32Array(w*h), radius=Math.max(2,Math.max(w,h)*.026);
-  for(const stroke of hints) {
-    let last;
-    for(const point of stroke.points) {
-      const x=point[0]*(w-1),y=point[1]*(h-1), [ax,ay]=last??[x,y],vx=x-ax,vy=y-ay;
-      const n=Math.max(1,Math.ceil(Math.hypot(vx,vy)/(radius*.45)));
-      for(let j=1;j<=n;j++) {
-        const cx=ax+vx*j/n,cy=ay+vy*j/n;
-        for(let yy=Math.max(0,Math.floor(cy-radius));yy<=Math.min(h-1,Math.ceil(cy+radius));yy++)
-          for(let xx=Math.max(0,Math.floor(cx-radius));xx<=Math.min(w-1,Math.ceil(cx+radius));xx++) {
-            const power=clamp(2*(1-Math.hypot(xx-cx,yy-cy)/radius),0,1);
-            if(power) { const p=yy*w+xx,sign=stroke.tool==='keep'?1:-1;
-              mask[p]=sign*Math.max(power,sign*mask[p]); }
-          }
-      }
-      last=[x,y];
-    }
-  }
-  return mask;
-}
 function scores(ids,w,h,style,final,scale) {
   return style.palette.map((_,id)=>{
     const bloom=style.roles?.[id]>=3;
@@ -252,20 +216,6 @@ function paintMarks(labels,w,h,strokes,sx,sy) {
   }
 }
 
-function result(data,width,height,labels,style) {
-  const used=new Uint8Array(style.palette.length),map=new Uint8Array(used.length),palette=[style.palette[0]],values=[0];
-  for(const id of labels) used[id]=1;
-  for(let id=1;id<used.length;id++) if(used[id]) {
-    const existing=palette.indexOf(style.palette[id]);
-    if(existing<0) {map[id]=palette.length;palette.push(style.palette[id]);values.push(style.values[id]);}
-    else map[id]=existing;
-  }
-  if(palette.length!==style.palette.length) for(let p=0;p<labels.length;p++) labels[p]=map[labels[p]];
-  if(palette.length===1) {palette.push(style.palette[1]??'#303030');values.push(style.values[1]??2);}
-  return {width,height,labels,reference:pixelReference(data,palette,true),
-    colors:palette.slice(1),paperColor:palette[0],values};
-}
-
 export function interpret(data,w,h,mm,hints=[],budget=5) {
   if(!Number.isInteger(budget) || budget<1 || budget>8) throw new Error('Choose an ink budget from 1 to 8.');
   if(![w,h].every(n=>Number.isInteger(n)&&n>=1&&n<=MAX_EDGE) || data?.length!==4*w*h ||
@@ -312,7 +262,7 @@ export function interpret(data,w,h,mm,hints=[],budget=5) {
   if(solid) {
     const id=ids[first/4];
     if(id) for(let p=0;p<labels.length;p++) if(data[4*p+3]) labels[p]=id;
-    return result(data,w,h,labels,style);
+    return studyResult(data,w,h,labels,style);
   }
   const flat=clean(ids,nx,ny,style,mask,scale),layers=scores(flat,nx,ny,style,true,scale);
   for(let y=0;y<h;y++) {
@@ -332,5 +282,5 @@ export function interpret(data,w,h,mm,hints=[],budget=5) {
   const markScale=Math.max(1,.3/Math.max(mm.width/nx,mm.height/ny));
   const strokes=accents(src,flat,nx,ny,style,mask,markScale);
   paintMarks(labels,w,h,strokes,sx,sy);
-  return result(data,w,h,labels,style);
+  return studyResult(data,w,h,labels,style);
 }

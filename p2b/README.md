@@ -13,7 +13,8 @@ New photographs default to **Print interpretation**. All methods use colors
 from the cropped photograph.
 Choose **1–8 target ink blocks**; paper is not an ink and simple subjects may
 need fewer blocks. In **Plan & preview the blocks**, select **Preview** in the
-center of the empty proof area. The ink proof fills the preview without cropping,
+center of the empty proof area. While the preview is being prepared, its status
+indicator appears in place of the Preview button. The ink proof fills the preview without cropping,
 with swatches and the actual ink count below. The two sections sit side
 by side on wide screens and stack on phones. Change settings and preview again, or use **Use this plan** to accept
 the exact ink shapes shown without regenerating them. Cancel leaves the open
@@ -22,6 +23,16 @@ sheets. Existing saved plans keep their approved inks, including older studio
 presets, until you accept a new preview. The **Keep local detail** and **Quiet
 this area** brushes show their footprint on the cropped image; reframing clears
 these guides.
+
+Choose **Directional Cut** beside Print interpretation in **Block plan approach**
+for broad color shapes with gouge marks that follow highlights in the photo.
+Each mark is bare paper in the editable separation and on the carving sheets,
+not a texture added to the proof. Smooth skies or water may have no cuts.
+Directional Cut starts at three inks on a new photo unless you already chose a
+target. Try any target from 1 to 8: fewer inks simplify the masses; extra inks
+split them into related colors without adding more gouges. Keep favors cuts
+along local highlights; Quiet suppresses them. To compare methods on an open
+plan, use **Prepare photograph…** and preview the same crop before accepting.
 
 Direct **Bold**, **Balanced**, and **Fine** separation modes group adjacent colors at the
 intended print scale before choosing inks, then smooth the shared boundaries
