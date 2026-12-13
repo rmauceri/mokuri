@@ -2,6 +2,15 @@
 (function (root) {
   'use strict';
 
+  // Keep old cached HTML usable if its worker refreshes this engine first.
+  const paintModel = root.MokuriPaint || {
+    isPaper: (element, zoneId) => element.colorOverrides?.[zoneId] === 'paper',
+    resolveOverride(override, colors) {
+      if (override === undefined || override === null) return null;
+      return typeof override === 'number'
+        ? colors[((override % colors.length) + colors.length) % colors.length] : override;
+    },
+  };
   const SVG_NS = 'http://www.w3.org/2000/svg';
   const DEFAULT_PALETTE = ['#25354a', '#b84a3a', '#d2a43c', '#65724a', '#25211e'];
   const KEY_BLOCK_WIDTH_MM = { min: 0.2, max: 1.5, initial: 0.5 };
@@ -482,11 +491,7 @@
   }
 
   function resolveOverride(override, palette) {
-    if (override === undefined || override === null) return null;
-    if (typeof override === 'number') {
-      return palette[((override % palette.length) + palette.length) % palette.length];
-    }
-    return override;
+    return paintModel.resolveOverride(override, palette);
   }
 
   function resolveZoneColor(definition, element, zoneId, palette) {
@@ -1130,7 +1135,8 @@
       const visiblePaths = getVisiblePaths(definition, element.carveLevel || 0);
       visiblePaths.forEach((path, pathIndex) => {
         if (!path || !path.d || (path.type !== 'fill' && path.type !== 'stroke')) return;
-        const resolvedColor = resolveZoneColor(
+        const openPaper = paintModel.isPaper(element, path.zone || 'body');
+        const resolvedColor = openPaper ? paperBase : resolveZoneColor(
           definition,
           element,
           path.zone || 'body',
@@ -1152,18 +1158,19 @@
           elementName: definition.name || definition.id,
           zoneId: path.zone || 'body',
           color: resolvedColor,
+          openPaper,
           type: path.type,
           d: path.d,
           strokeWidth: path.strokeWidth || 1.5,
           fillRule: path.fillRule || null,
           transform,
           pathIndex,
-          bokashi: element.zoneBokashi && element.zoneBokashi[path.zone || 'body'] || null,
+          bokashi: !openPaper && element.zoneBokashi && element.zoneBokashi[path.zone || 'body'] || null,
           bounds,
           sourceType: 'element',
-          blockKey: `color:${resolvedColor}`,
-          suggestedBlockName: null,
-          defaultPrint: true,
+          blockKey: openPaper ? 'open-paper' : `color:${resolvedColor}`,
+          suggestedBlockName: openPaper ? 'Open Paper' : null,
+          defaultPrint: !openPaper,
         });
       });
     }
@@ -1179,7 +1186,8 @@
           color: record.color,
           order: blockMap.size + 1,
           recordIds: [],
-          role: record.sourceType === 'atmosphere'
+          openPaper: record.openPaper === true,
+          role: record.openPaper ? 'paper' : record.sourceType === 'atmosphere'
             ? 'ink'
             : paperRevealColors.has(record.color) ? 'paper' : 'ink',
           defaultPrint: record.defaultPrint !== false,
@@ -1318,15 +1326,15 @@
       block.sourceOrder = Math.min(...block.recordIds.map(id =>
         records.find(record => record.id === id).order
       ));
-      block.colorName = block.isAtmosphere ? 'Atmosphere' : blockColorName(block.color);
-      block.nearPaper = !block.isAtmosphere
+      block.colorName = block.openPaper ? 'Open Paper' : block.isAtmosphere ? 'Atmosphere' : blockColorName(block.color);
+      block.nearPaper = !block.openPaper && !block.isAtmosphere
         && block.colors.length === 1
         && colorDistance(block.color, paperBase) <= 40;
       return block;
     });
     disambiguateBlockColorNames(blocks);
     blocks.forEach(block => {
-      block.name = generateBlockName(block, records);
+      block.name = block.openPaper ? 'Open Paper' : generateBlockName(block, records);
       if (block.nearPaper && block.role === 'ink') {
         warnings.push(
           `${block.name} (${block.color}) is close to ${composition.paperType || 'kozo'} paper ${paperBase}; review whether it should be ink or Paper Reveal`
@@ -1412,6 +1420,12 @@
     if (defaultContourMode === 'none' || !KEY_BLOCK_MODES.includes(defaultContourMode)) {
       throw new Error('Key-block contour mode is invalid');
     }
+    const paperElementIds = settings.paperElementIds === undefined ? [] : settings.paperElementIds;
+    if (!Array.isArray(paperElementIds) || paperElementIds.some(id =>
+      !(typeof id === 'string' && id.length)
+      && !(typeof id === 'number' && Number.isFinite(id)))) {
+      throw new Error('Key-block paper element selection is invalid');
+    }
     return {
       version: 2,
       included: settings.included === true,
@@ -1419,19 +1433,21 @@
       color: color.toLowerCase(),
       frame: settings.frame === true,
       excludedElementIds: Array.from(new Set(excluded)),
+      paperElementIds: Array.from(new Set(paperElementIds)),
       defaultContourMode,
     };
   }
 
-  function getKeyBlockElementMode(settings, elementId) {
-    return settings.excludedElementIds.includes(elementId)
-      ? 'none' : settings.defaultContourMode;
+  function getKeyBlockElementMode(settings, elementId, source = {}) {
+    if (source.paperOnly) return settings.paperElementIds.includes(elementId) ? 'outer' : 'none';
+    if (settings.excludedElementIds.includes(elementId)) return 'none';
+    return source.hasInkFills === false ? 'outer' : settings.defaultContourMode;
   }
 
   function getKeyBlock(plan, input) {
     const settings = normalizeKeyBlockSettings(input);
     const elements = getKeyBlockElements(plan).filter(element =>
-      getKeyBlockElementMode(settings, element.id) !== 'none'
+      getKeyBlockElementMode(settings, element.id, element) !== 'none'
     );
     const ids = new Set(elements.map(element => element.id));
     return {
@@ -1534,17 +1550,29 @@
     const paperIds = new Set(
       plan.blocks.filter(block => block.role === 'paper').flatMap(block => block.recordIds)
     );
-    const elements = new Map();
+    const groups = new Map();
     plan.records.forEach(record => {
-      if (record.sourceType !== 'element' || record.type !== 'fill'
-        || paperIds.has(record.id) || elements.has(record.elementId)) return;
-      elements.set(record.elementId, {
+      if (record.sourceType !== 'element') return;
+      if (!groups.has(record.elementId)) groups.set(record.elementId, []);
+      groups.get(record.elementId).push(record);
+    });
+    const elements = [];
+    groups.forEach(records => {
+      const filledRecords = records.filter(record => record.type === 'fill');
+      if (!filledRecords.length) return;
+      const record = filledRecords[0];
+      const paperOnly = records.every(item => paperIds.has(item.id));
+      const hasInkFills = filledRecords.some(item => !paperIds.has(item.id));
+      if (!hasInkFills && !filledRecords.some(item => item.openPaper)) return;
+      elements.push({
         id: record.elementId,
         name: record.elementName,
         definitionId: record.definitionId,
+        paperOnly,
+        hasInkFills,
       });
     });
-    return Array.from(elements.values());
+    return elements;
   }
 
   function keyBlockContourMask(data, width, height, radius) {
@@ -1616,7 +1644,7 @@
       record.elementId === elementId && record.sourceType === 'element'
       && record.type === 'fill'
     );
-    if (!records.some(record => !paperIds.has(record.id))) {
+    if (!records.some(record => !paperIds.has(record.id) || record.openPaper)) {
       throw new Error('Key-block element has no ink-bearing filled silhouette');
     }
     // Paper-role zones can complete the form around ink detail, such as fin rays.
@@ -1708,6 +1736,9 @@
       : mode === 'keep' ? '#5f5f5f' : '#000000';
     const elementGroups = [];
     const elementGroupMap = new Map();
+    const keySources = mode === 'key'
+      ? new Map(getKeyBlockElements(plan).map(element => [element.id, element]))
+      : null;
     records.forEach(record => {
       if (!elementGroupMap.has(record.elementId)) {
         const group = { elementId: record.elementId, records: [] };
@@ -1720,6 +1751,9 @@
     elementGroups.forEach((elementGroup, elementIndex) => {
       const selectedRecords = elementGroup.records.filter(record => selectedIds.has(record.id));
       if (!selectedRecords.length) return;
+      const contourMode = mode === 'key'
+        ? getKeyBlockElementMode(keySettings, elementGroup.elementId, keySources.get(elementGroup.elementId))
+        : null;
       const lastOrder = elementGroup.records[elementGroup.records.length - 1].order;
       const laterElements = records.filter(record =>
         record.order > lastOrder && record.elementId !== elementGroup.elementId
@@ -1757,8 +1791,7 @@
           record.order > run.endOrder && !selectedIds.has(record.id)
         );
         let internalMaskId = null;
-        if (laterInternal.length && (mode !== 'key'
-          || getKeyBlockElementMode(keySettings, elementGroup.elementId) === 'all')) {
+        if (laterInternal.length && (mode !== 'key' || contourMode === 'all')) {
           internalMaskId = `${idPrefix}-element-${elementIndex}-run-${runIndex}-mask`;
           defs.push(
             `<mask id="${internalMaskId}" maskUnits="userSpaceOnUse" ${maskAttributes}>`,
@@ -1787,7 +1820,7 @@
         const interiorContourId = `${contourId}-interior`;
         const coverageId = `${idPrefix}-element-${elementIndex}-coverage`;
         const quarterTurn = Math.abs(compositionRotation) === 90;
-        const interior = getKeyBlockElementMode(keySettings, elementGroup.elementId) === 'all';
+        const interior = contourMode === 'all';
         defs.push(
           keyBlockContourFilter(
             keySettings,
@@ -1847,18 +1880,21 @@
   }
 
   function buildKeyBlockArtwork(plan, settings, idPrefix, masks, imageRect = plan.layout.image) {
+    const elements = getKeyBlockElements(plan);
     const elementIds = new Set(
-      getKeyBlockElements(plan).filter(element =>
-        getKeyBlockElementMode(settings, element.id) !== 'none'
+      elements.filter(element =>
+        getKeyBlockElementMode(settings, element.id, element) !== 'none'
       )
         .map(element => element.id)
     );
+    const paperElementIds = new Set(elements.filter(element => element.paperOnly).map(element => element.id));
     const paperIds = new Set(
       plan.blocks.filter(block => block.role === 'paper').flatMap(block => block.recordIds)
     );
     const block = {
       recordIds: plan.records.filter(record =>
-        elementIds.has(record.elementId) && !paperIds.has(record.id)
+        elementIds.has(record.elementId) && (!paperIds.has(record.id)
+          || paperElementIds.has(record.elementId))
       ).map(record => record.id),
     };
     const artwork = buildArtwork(
@@ -2156,6 +2192,7 @@
   }
 
   root.MokuriBlockPlan = Object.freeze({
+    paintVersion: 1,
     PAPER_PRESETS,
     PRINT_SIZE_PRESETS,
     MARGIN_PRESETS,

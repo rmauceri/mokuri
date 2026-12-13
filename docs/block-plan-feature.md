@@ -874,6 +874,31 @@ transfer in either output profile.
 Paper Reveal is ordered negative geometry, not white ink and not a physical
 paper block.
 
+The Inking Workbench's **Open Paper** choice assigns that intent directly to an
+element zone. Its palette-independent `colorOverrides[zoneId] = 'paper'` value
+survives palette and paper-stock changes, undo/redo, duplication, gallery saves,
+and composition export/import. **Open Paper for all zones** applies the same
+choice to every zone of the selected element. Reset to defaults removes it.
+Existing palette-slot and literal accent overrides retain their meaning;
+paper-colored pigments are never converted automatically.
+
+Explicit Open Paper regions share an optional **Open Paper** reference, separate
+from exact-color proposals. This reference cannot be converted to Ink in Block
+Plan or merged with pigment blocks; change the zone paint in the Inking Workbench
+instead. It creates no printing block or transfer master. Stored Bokashi
+directions are retained but inactive until ink is selected again.
+
+Ink view uses the same workspace-aligned paper surface as the exposed sheet,
+including its texture; element moves, rotations, and scaling do not move the
+paper grain. Digital printing resolves paper knockouts inside each impression
+before multiply compositing, then applies common surface post-processing.
+Reserved areas receive the same woodgrain and finishing effects as untouched
+paper elsewhere. No final restoration pass erases earlier misregistered ink
+at paper boundaries or allocates another full-resolution mask.
+The interactive sheet texture is a bounded cached raster shared by consecutive
+paper-path batches, avoiding per-path procedural filter work during zoom.
+This cache is preview-only and does not change physical masters or print quality.
+
 When a proposed exact color is assigned the Paper Reveal role:
 
 - Its records stay in composition order and knock out earlier ink geometry.
@@ -930,10 +955,16 @@ sheets even while excluded. The tile displays a contour thumbnail and ink color.
 Its detail pane contains a nominal 0.2–1.5 mm line width (initially 0.5 mm),
 an **Interior outlines** checkbox (off initially), an **Image frame** checkbox
 (off initially), an independent ink color in its own row, and one checkbox
-per eligible placed element. All eligible elements start selected;
+per eligible placed element. Ink-bearing eligible elements start selected;
 repeated instances are identified separately. There is no separate study toggle
-or per-element contour mode. Atmosphere, hanko, Paper-role-only elements, and
-stroke-only elements are not contour sources. Frame-only keys are allowed.
+or per-element contour mode. Entirely Open Paper elements appear unchecked and
+may be opted into outside contours; the Interior outlines setting does not add
+interior ink to them. Their opt-in IDs are saved in `keyBlock.paperElementIds`.
+Paper-filled forms with ink strokes are not entirely paper: they start selected
+and use outside contours only when there are no filled ink regions to outline.
+Source selection, mask preparation, and output share this effective contour mode.
+Atmosphere, hanko, legacy color-role-only Paper elements, and stroke-only elements
+are not contour sources. Frame-only keys are allowed.
 The frame is inset inside the image boundary so its entire stroke stays visible.
 
 Settings and inclusion are saved with the composition. The earlier experimental

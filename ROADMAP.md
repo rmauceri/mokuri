@@ -1,5 +1,50 @@
 # Mokuri — Roadmap
 
+## Open Paper Zone Paint
+
+The Inking Workbench offers **Open Paper** after each palette's ink swatches,
+plus **Open Paper for all zones** for the selected element. This is exposed
+paper, not white pigment or transparency: it removes earlier artwork and
+atmosphere while later paths and elements can print over it. Compose/Carve shows
+the region as carved away; Ink uses the sheet's workspace-aligned paper texture,
+and gallery thumbnails use the selected stock color. Digital prints reserve the
+underlying textured paper within each impression, then apply the same
+woodgrain and surface finishing as untouched paper, including on dark Kakishibu.
+The Ink preview rasterizes its shared sheet texture once per size/base color,
+with a two-entry, four-megapixel-per-surface cache. Consecutive paper paths share
+one masked texture paint rather than re-running SVG turbulence for every path
+on each zoom frame. The bitmap remains aligned through moves and transforms;
+later ink and Bokashi retain their original draw order. Digital print resolution
+and texture generation are independent of this preview-only optimization.
+Paper knockouts resolve inside each impression before multiply compositing;
+there is no final paper-restoration mask to erase earlier misregistered ink or
+allocate additional full-sheet pixel buffers. SVG image loading has a deadline,
+cleans up on errors, and ignores late callbacks after a timeout.
+
+The saved zone override is the semantic string `'paper'`, independent of palette
+slots and literal accent colors. Existing compositions and pale pigments remain
+unchanged. Files using this choice require Mokuri 1.16 or later. Bokashi settings
+are retained but inactive on paper zones. Block Plan maps these regions to an
+optional, non-ink Open Paper reference and permits an opt-in outside key contour
+for an entirely paper element. Paper-filled forms with ink strokes remain
+ink-bearing sources, using outside contours when no ink-filled regions exist.
+Keyboard navigation through zone controls does not invoke workspace shortcuts.
+See `docs/block-plan-feature.md`.
+
+PWA installs cache a complete app shell before activation; installed shell
+entries are immutable within that version and never read from another version's
+cache. During the 1.15-to-1.16 transition, a mixed set of app files pauses startup
+with a reload/reconnect notice before opening compositions. Engines retain a
+small compatibility resolver for old cached HTML that has not loaded `paint.js`.
+The pending app/cache version remains 1.16 / `mokuri-v116`.
+
+Run `node dev/check_open_paper.js` for model, print-pipeline, keyboard, offline
+update, and Block Plan regressions. With
+explicit approval for browser automation, `node dev/check_open_paper.js --edge PORT`
+also checks editing, previews, persistence, textured printing, proof/key output,
+and responsive swatches against an isolated Edge debugging port using a local
+file URL; no web server or third-party test package is required.
+
 ## Pacific Northwest Style — Development Preview
 
 The unreleased **PNW** style covers coast, temperate rainforest, and the

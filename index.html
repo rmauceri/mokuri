@@ -3183,6 +3183,12 @@ body.bp-printing #block-plan-print-root {
 }
 .is-pick-swatch:hover { transform: scale(1.15); }
 .is-pick-swatch.active { border-color: var(--accent); }
+.is-pick-swatch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.is-open-paper {
+  background-image: repeating-linear-gradient(135deg, transparent 0 4px, rgba(90,75,55,0.2) 4px 5px);
+  box-shadow: inset 0 0 0 1px rgba(90,75,55,0.5);
+}
+.is-bokashi-row button:disabled { opacity: 0.35; cursor: default; }
 /* Accent swatches (cross-palette) */
 .is-accent-row {
   display: flex; gap: 3px;
@@ -3235,6 +3241,7 @@ body.bp-printing #block-plan-print-root {
 .is-bokashi-btn.active { border-color: var(--accent); background: var(--accent); color: #fff; }
 .is-zone-reset {
   font-size: 10px; color: var(--text-muted);
+  background: transparent; font-family: inherit;
   cursor: pointer; padding: 2px 8px;
   border: 1px solid var(--panel-border);
   border-radius: 3px;
@@ -4034,6 +4041,11 @@ body.bp-printing #block-plan-print-root {
 
         <!-- Paper (the printable area) -->
         <rect id="paper" class="paper-rect" fill="#f5f0e6" rx="2" ry="2"/>
+        <defs>
+          <pattern id="workspace-paper-paint" patternUnits="userSpaceOnUse" width="600" height="420">
+            <rect width="600" height="420" fill="#f5f0e6" filter="url(#paper-texture)" rx="2" ry="2"/>
+          </pattern>
+        </defs>
 
         <!-- Wood grain overlay (visible in compose/carve mode only) -->
         <rect id="wood-grain-overlay" fill="url(#wood-grain-surface)" rx="2" ry="2" style="display:none; pointer-events:none;"/>
@@ -4565,10 +4577,61 @@ body.bp-printing #block-plan-print-root {
 <script src="assets/pnw-pack.js"></script>
 <script src="assets/test-elements.js"></script>
 <script src="assets/test-pack.js"></script>
+<script src="paint.js"></script>
 <script src="block-plan-engine.js"></script>
 <script src="print-engine.js"></script>
 <script src="audio-engine.js"></script>
 <script>
+const MOKURI_APP_READY = typeof MokuriPaint !== 'undefined'
+  && typeof MokuriBlockPlan !== 'undefined' && MokuriBlockPlan.paintVersion === 1
+  && typeof PrintEngine !== 'undefined' && PrintEngine.paintVersion === 1;
+const _skipSW = location.hostname === '' || location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+
+if (!MOKURI_APP_READY) {
+  const notice = document.createElement('div');
+  notice.id = 'app-update-required';
+  notice.setAttribute('role', 'alert');
+  notice.style.cssText = 'position:fixed;inset:0;z-index:20000;background:#f5f0e6;color:#382d24;display:grid;place-content:center;gap:16px;padding:32px;text-align:center;';
+  const heading = document.createElement('h2');
+  heading.textContent = 'Finish updating Mokuri';
+  const message = document.createElement('p');
+  message.textContent = 'Some app files are from an older version. Reconnect, then reload to finish updating. Your saved compositions have not been opened or changed.';
+  const retry = document.createElement('button');
+  retry.textContent = 'Reload to finish updating';
+  retry.addEventListener('click', () => {
+    location.href = location.pathname + '?_update=' + Date.now();
+  });
+  notice.append(heading, message, retry);
+  document.body.appendChild(notice);
+  retry.focus();
+}
+
+if ('serviceWorker' in navigator && !_skipSW) {
+  const hadController = !!navigator.serviceWorker.controller;
+  let reloadStarted = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (reloadStarted || !hadController && MOKURI_APP_READY) return;
+    let lastReload = 0;
+    try { lastReload = Number(sessionStorage.getItem('mokuri-last-reload')) || 0; } catch (error) {
+      console.warn('Update reload guard unavailable:', error);
+    }
+    if (Date.now() - lastReload < 20000) return;
+    reloadStarted = true;
+    try { sessionStorage.setItem('mokuri-last-reload', String(Date.now())); } catch (error) {
+      console.warn('Update reload guard could not be saved:', error);
+    }
+    location.reload();
+  });
+  navigator.serviceWorker.register('./sw.js').then(reg => {
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) reg.update().catch(error => console.warn('Mokuri update check:', error));
+    });
+  }).catch(error => console.warn('Mokuri offline installation:', error));
+}
+</script>
+<script>
+if (!MOKURI_APP_READY) throw new Error('Mokuri app files are incomplete; waiting for a complete update.');
+
 // ============================================================
 //  GLOBAL ERROR HANDLERS — catch unhandled errors & rejections
 // ============================================================
@@ -4644,7 +4707,7 @@ rebuildElementMap();
 // ============================================================
 //  VERSION
 // ============================================================
-const MOKURI_VERSION = '1.15';
+const MOKURI_VERSION = '1.16';
 
 // ============================================================
 //  FEEDBACK
@@ -4928,11 +4991,9 @@ function getAccentColors(paletteId, count = 5) {
   return accents;
 }
 
-// Resolve a color override: slot index (number) → palette lookup, hex string → literal
+// Overrides retain palette slots, literal inks, or the semantic Open Paper choice.
 function resolveOverride(override, paletteColors) {
-  if (override === undefined || override === null) return null;
-  if (typeof override === 'number') return paletteColors[override % paletteColors.length];
-  return override;
+  return MokuriPaint.resolveOverride(override, paletteColors);
 }
 
 // Monochrome wood tones for the carving workspace
@@ -5682,6 +5743,12 @@ const compLayer = $('comp-layer');
 const selectionLayer = $('selection-layer');
 const paperEl = $('paper');
 const workspaceEl = $('workspace');
+const WORKSPACE_PAPER_TEXTURE_SCALE = 2;
+const WORKSPACE_PAPER_TEXTURE_MAX_PIXELS = 4000000;
+const WORKSPACE_PAPER_TEXTURE_CACHE_SIZE = 2;
+const _workspacePaperTextureCache = new Map();
+let _workspacePaperTextureKey = null;
+let _workspacePaperTextureReady = Promise.resolve();
 
 // ============================================================
 //  VIEWPORT / PAPER
@@ -5730,17 +5797,99 @@ function layoutPaper() {
   }
 }
 
+function buildWorkspacePaperTexture(width, height, color) {
+  const scale = Math.min(WORKSPACE_PAPER_TEXTURE_SCALE,
+    Math.sqrt(WORKSPACE_PAPER_TEXTURE_MAX_PIXELS / (width * height)));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(width * scale));
+  canvas.height = Math.max(1, Math.round(height * scale));
+  const filter = new XMLSerializer().serializeToString($('paper-texture'));
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${canvas.width}" height="${canvas.height}" viewBox="0 0 ${width} ${height}"><defs>${filter}</defs><rect width="${width}" height="${height}" fill="${color}" filter="url(#paper-texture)" rx="2" ry="2"/></svg>`;
+  const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
+  return new Promise((resolve, reject) => {
+    const image = new Image();
+    const timer = setTimeout(() => {
+      URL.revokeObjectURL(url);
+      reject(new Error('Workspace paper texture timed out'));
+    }, 10000);
+    image.onload = () => {
+      clearTimeout(timer);
+      try {
+        const context = canvas.getContext('2d');
+        if (!context) throw new Error('Workspace paper texture context unavailable');
+        context.drawImage(image, 0, 0);
+        resolve(canvas.toDataURL('image/png'));
+      } catch (error) {
+        reject(error);
+      } finally {
+        URL.revokeObjectURL(url);
+        canvas.width = canvas.height = 0;
+      }
+    };
+    image.onerror = () => {
+      clearTimeout(timer);
+      URL.revokeObjectURL(url);
+      reject(new Error('Workspace paper texture failed to render'));
+    };
+    image.src = url;
+  });
+}
+
+function updateWorkspacePaperTexture(color) {
+  const width = STATE.paperW, height = STATE.paperH;
+  const key = JSON.stringify([width, height, color]);
+  if (_workspacePaperTextureKey === key) return _workspacePaperTextureReady;
+  _workspacePaperTextureKey = key;
+  const pattern = $('workspace-paper-paint');
+  pattern.setAttribute('width', width);
+  pattern.setAttribute('height', height);
+  const source = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+  source.setAttribute('width', width); source.setAttribute('height', height);
+  source.setAttribute('fill', color); source.setAttribute('filter', 'url(#paper-texture)');
+  source.setAttribute('rx', '2'); source.setAttribute('ry', '2');
+  pattern.replaceChildren(source);
+  let texture = _workspacePaperTextureCache.get(key);
+  if (!texture) {
+    texture = buildWorkspacePaperTexture(width, height, color);
+    _workspacePaperTextureCache.set(key, texture);
+    while (_workspacePaperTextureCache.size > WORKSPACE_PAPER_TEXTURE_CACHE_SIZE) {
+      _workspacePaperTextureCache.delete(_workspacePaperTextureCache.keys().next().value);
+    }
+  }
+  _workspacePaperTextureReady = texture.then(dataUrl => {
+    if (_workspacePaperTextureKey !== key) return;
+    const image = document.createElementNS('http://www.w3.org/2000/svg', 'image');
+    image.setAttribute('width', width); image.setAttribute('height', height);
+    image.setAttribute('preserveAspectRatio', 'none');
+    image.setAttribute('href', dataUrl);
+    pattern.replaceChildren(image);
+  }).catch(error => {
+    if (_workspacePaperTextureCache.get(key) === texture) _workspacePaperTextureCache.delete(key);
+    if (_workspacePaperTextureKey !== key) return;
+    _workspacePaperTextureKey = null;
+    console.error('Workspace paper texture:', error);
+    showFlash('Paper preview texture could not be cached; using the live texture.', 4000);
+  });
+  return _workspacePaperTextureReady;
+}
+
 // Switch workspace surface between wood block (compose/carve) and paper (ink)
 function updateWorkspaceSurface() {
   const isWood = STATE.viewMode !== 'ink';
   const grain = document.getElementById('wood-grain-overlay');
   if (isWood) {
+    paperEl.style.filter = '';
     paperEl.setAttribute('fill', WOOD_SURFACE);
     paperEl.classList.add('wood-surface');
     if (grain) grain.style.display = '';
   } else {
     const pt = PAPER_TYPES[STATE.paperType];
-    paperEl.setAttribute('fill', pt ? pt.base : PAPER_COLOR);
+    const color = pt ? pt.base : PAPER_COLOR;
+    const hasOpenPaper = STATE.elements.some(element =>
+      Object.values(element.colorOverrides || {}).includes(MokuriPaint.PAPER));
+    paperEl.style.filter = hasOpenPaper ? 'none' : '';
+    paperEl.setAttribute('fill', hasOpenPaper ? 'url(#workspace-paper-paint)' : color);
+    if (hasOpenPaper) updateWorkspacePaperTexture(color);
     paperEl.classList.remove('wood-surface');
     if (grain) grain.style.display = 'none';
   }
@@ -6021,6 +6170,11 @@ function getElementVisiblePaths(def, carveLevel) {
   return levelIndex === 0 ? blockPaths : blockPaths.concat(getElementOverlayPaths(def, levelIndex));
 }
 
+function elementPaperPaintTransform(el, viewBox) {
+  // Keep the paper fixed in workspace coordinates while the element moves over it.
+  return `translate(${viewBox[0] + viewBox[2] / 2} ${viewBox[1] + viewBox[3] / 2}) scale(${1 / el.scaleX} ${1 / el.scaleY}) rotate(${-el.rotation}) translate(${-el.x} ${-el.y})`;
+}
+
 function renderElementSvg(el, layerIndex) {
   const def = getElementDef(el.defId);
   if (!def) return null;
@@ -6035,7 +6189,10 @@ function renderElementSvg(el, layerIndex) {
   // Hanko elements always render in vermillion regardless of palette
   const HANKO_VERMILLION = '#c23b22';
   const recessTone = WOOD_RECESS_TONES[layerIndex % WOOD_RECESS_TONES.length];
+  const paperColor = inkMode ? PAPER_TYPES[STATE.paperType].base : PAPER_COLOR;
+  const isPaperZone = zoneId => MokuriPaint.isPaper(el, zoneId);
   const zoneColor = (zoneId) => {
+    if (isPaperZone(zoneId)) return paperColor;
     if (!inkMode) {
       return recessTone;
     }
@@ -6063,7 +6220,20 @@ function renderElementSvg(el, layerIndex) {
   // Bokashi gradients — create defs if needed
   const gradDefs = document.createElementNS('http://www.w3.org/2000/svg', 'defs');
   let hasGrads = false;
+  let paperPaint = paperColor;
+  if (inkMode && el.scaleX !== 0 && el.scaleY !== 0
+    && Object.values(el.colorOverrides || {}).includes(MokuriPaint.PAPER)) {
+    const pattern = document.createElementNS('http://www.w3.org/2000/svg', 'pattern');
+    const patternId = `paper-paint-${el.id}`;
+    pattern.setAttribute('id', patternId);
+    pattern.setAttribute('href', '#workspace-paper-paint');
+    pattern.setAttribute('patternTransform', elementPaperPaintTransform(el, vb));
+    gradDefs.appendChild(pattern);
+    hasGrads = true;
+    paperPaint = `url(#${patternId})`;
+  }
   const zoneFill = (zoneId) => {
+    if (isPaperZone(zoneId)) return paperColor;
     if (!inkMode) return zoneColor(zoneId);
     const bokDir = el.zoneBokashi && el.zoneBokashi[zoneId];
     if (!bokDir) return zoneColor(zoneId);
@@ -6139,7 +6309,7 @@ function renderElementSvg(el, layerIndex) {
           path.setAttribute('fill', zoneFill(p.zone));
           path.setAttribute('stroke', 'none');
         } else {
-          path.setAttribute('fill', carvePatternFill);
+          path.setAttribute('fill', isPaperZone(p.zone) ? paperColor : carvePatternFill);
           path.setAttribute('stroke', CARVED_STROKE);
           path.setAttribute('stroke-width', 0.8 * (def.effectScale ?? 1));
           path.setAttribute('stroke-linejoin', 'round');
@@ -6148,9 +6318,9 @@ function renderElementSvg(el, layerIndex) {
         path.setAttribute('fill', 'none');
         if (inkMode) {
           // Hanko strokes are carved-away lines — they reveal paper, not ink
-          const col = def.hanko ? PAPER_COLOR : zoneColor(p.zone);
+          const col = isPaperZone(p.zone) ? paperColor : def.hanko ? PAPER_COLOR : zoneColor(p.zone);
           path.setAttribute('stroke', col);
-          path.setAttribute('stroke-opacity', def.hanko ? '1' : '0.7');
+          path.setAttribute('stroke-opacity', def.hanko || isPaperZone(p.zone) ? '1' : '0.7');
         } else {
           path.setAttribute('stroke', CARVED_STROKE);
         }
@@ -6160,6 +6330,75 @@ function renderElementSvg(el, layerIndex) {
       }
       inner.appendChild(path);
     });
+  }
+
+  // Batch consecutive paper paths without moving the texture above later ink or Bokashi.
+  if (paperPaint !== paperColor) {
+    const sourcePaths = blockPaths.filter(path => path.type === 'fill')
+      .concat(isBlock ? [] : overlayPaths);
+    const runs = [];
+    let activeRun = null;
+    Array.from(inner.children).forEach((item, index) => {
+      if (!isPaperZone(sourcePaths[index].zone)) {
+        activeRun = null;
+        return;
+      }
+      if (!activeRun) { activeRun = []; runs.push(activeRun); }
+      activeRun.push(item);
+    });
+    runs.forEach((run, index) => {
+      const mask = document.createElementNS('http://www.w3.org/2000/svg', 'mask');
+      const maskId = `paper-surface-${el.id}-${index}`;
+      mask.setAttribute('id', maskId);
+      mask.setAttribute('maskUnits', 'userSpaceOnUse');
+      ['x', 'y', 'width', 'height'].forEach((name, i) => mask.setAttribute(name, vb[i]));
+      run.forEach(item => {
+        const shape = item.cloneNode(true);
+        for (const attr of ['fill', 'stroke']) {
+          if (shape.getAttribute(attr) !== 'none') shape.setAttribute(attr, '#fff');
+        }
+        shape.removeAttribute('stroke-opacity');
+        mask.appendChild(shape);
+        // Retain native path hit coverage without painting antialiased edges twice.
+        item.setAttribute('opacity', '0');
+      });
+      gradDefs.appendChild(mask);
+      const surface = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+      ['x', 'y', 'width', 'height'].forEach((name, i) => surface.setAttribute(name, vb[i]));
+      surface.setAttribute('fill', paperPaint);
+      surface.setAttribute('mask', `url(#${maskId})`);
+      surface.setAttribute('pointer-events', 'none');
+      inner.insertBefore(surface, run[run.length - 1].nextSibling);
+    });
+  }
+
+  let carveTarget = inner;
+  if (inkMode && el.carveStrokes && el.carveStrokes.length
+    && Object.values(el.colorOverrides || {}).includes(MokuriPaint.PAPER)) {
+    const mask = document.createElementNS('http://www.w3.org/2000/svg', 'mask');
+    const maskId = `paper-ink-${el.id}`;
+    mask.setAttribute('id', maskId);
+    mask.setAttribute('maskUnits', 'userSpaceOnUse');
+    ['x', 'y', 'width', 'height'].forEach((name, index) => mask.setAttribute(name, vb[index]));
+    blockPaths.concat(isBlock ? [] : overlayPaths).forEach(item => {
+      const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      const paint = isPaperZone(item.zone) ? '#000' : '#fff';
+      path.setAttribute('d', item.d);
+      path.setAttribute('fill', item.type === 'fill' ? paint : 'none');
+      if (item.fillRule) path.setAttribute('fill-rule', item.fillRule);
+      if (item.type === 'stroke') {
+        path.setAttribute('stroke', paint);
+        path.setAttribute('stroke-width', item.strokeWidth || 1.5);
+        path.setAttribute('stroke-linecap', 'round');
+        path.setAttribute('stroke-linejoin', 'round');
+      }
+      mask.appendChild(path);
+    });
+    gradDefs.appendChild(mask);
+    hasGrads = true;
+    carveTarget = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+    carveTarget.setAttribute('mask', `url(#${maskId})`);
+    inner.appendChild(carveTarget);
   }
 
   // Render custom carve strokes via shared helper
@@ -6189,7 +6428,7 @@ function renderElementSvg(el, layerIndex) {
        }
        const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
        applyStrokeItem(p, item, color);
-       inner.appendChild(p);
+       carveTarget.appendChild(p);
      });
    });
   }
@@ -6248,6 +6487,12 @@ function rerenderTransformOnly(elementIds) {
     const g = compLayer.querySelector(`g[data-id="${id}"]`);
     if (!g) return;
     g.setAttribute('transform', `translate(${el.x}, ${el.y}) rotate(${el.rotation}) scale(${el.scaleX}, ${el.scaleY})`);
+    const paperPaint = g.querySelector(`#paper-paint-${el.id}`);
+    if (paperPaint && el.scaleX !== 0 && el.scaleY !== 0) {
+      const def = getElementDef(el.defId);
+      if (def) paperPaint.setAttribute('patternTransform',
+        elementPaperPaintTransform(el, def.viewBox.split(' ').map(Number)));
+    }
   });
   updateSelection();
 }
@@ -7581,6 +7826,8 @@ function generateThumbnailSvg(data) {
   const sc = vw / w;
   const pt = PAPER_TYPES[data.paperType || 'kozo'];
   const palette = PALETTES[data.paletteId || 'edo'] || PALETTES.edo;
+  const hasOpenPaper = (data.elements || []).some(element =>
+    Object.values(element.colorOverrides || {}).includes(MokuriPaint.PAPER));
   let s = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${vw} ${vh}">`;
   const clipId = 'pc' + (generateThumbnailSvg._n = (generateThumbnailSvg._n || 0) + 1);
   s += `<defs><clipPath id="${clipId}"><rect width="${vw}" height="${vh}"/></clipPath></defs>`;
@@ -7633,7 +7880,14 @@ function generateThumbnailSvg(data) {
             const z = def.colorZones.find(c => c.id === p.zone);
             col = z ? palette.colors[z.defaultPaletteSlot % palette.colors.length] : palette.colors[0];
           }
-          s += `<path d="${p.d}" fill="${col}" opacity="0.85"${p.fillRule ? ` fill-rule="${p.fillRule}"` : ''}/>`;
+          const paper = MokuriPaint.isPaper(el, p.zone);
+          if (paper) col = pt ? pt.base : PAPER_COLOR;
+          s += `<path d="${p.d}" fill="${col}" opacity="${paper ? 1 : 0.85}"${p.fillRule ? ` fill-rule="${p.fillRule}"` : ''}/>`;
+        } else if (p.type === 'stroke' && hasOpenPaper) {
+          const paper = MokuriPaint.isPaper(el, p.zone);
+          const col = paper ? (pt ? pt.base : PAPER_COLOR)
+            : MokuriPaint.resolveZone(def, el, p.zone, palette.colors);
+          s += `<path d="${p.d}" fill="none" stroke="${col}" stroke-width="${p.strokeWidth || 1.5}" stroke-linecap="round" stroke-linejoin="round"/>`;
         }
       }
       s += '</svg></g>';
@@ -11189,6 +11443,17 @@ function closeInkStudio() {
   if (_isPortrait() && !STATE.carveStudioOpen && !STATE.printStudioOpen) openComposePanel();
 }
 
+function setElementOpenPaper(el, zoneIds) {
+  pushUndo();
+  if (!el.colorOverrides) el.colorOverrides = {};
+  zoneIds.forEach(zoneId => { el.colorOverrides[zoneId] = MokuriPaint.PAPER; });
+  rerenderAll();
+  buildInkStudioUI();
+  buildPaletteUI();
+  autoSave();
+  MokuriAudio.playColorChange();
+}
+
 function buildInkStudioUI() {
   const palette = PALETTES[STATE.paletteId];
   const hasSelection = STATE.selectedIds.size === 1 && STATE.elements.find(e => e.id === primarySelectedId());
@@ -11303,18 +11568,22 @@ function buildInkStudioUI() {
 
     def.colorZones.forEach(z => {
       const rawOverride = el.colorOverrides && el.colorOverrides[z.id];
-      const currentColor = resolveOverride(rawOverride, palette.colors)
+      const isPaper = MokuriPaint.isPaper(el, z.id);
+      const currentColor = isPaper ? PAPER_TYPES[STATE.paperType].base : resolveOverride(rawOverride, palette.colors)
         || palette.colors[z.defaultPaletteSlot % palette.colors.length];
       const isActive = STATE.activeZone === z.id;
 
       // Zone row
       const row = document.createElement('div');
       row.className = 'is-zone-row' + (isActive ? ' active' : '');
+      row.setAttribute('role', 'button');
+      row.tabIndex = 0;
+      row.setAttribute('aria-expanded', isActive);
 
       const swatch = document.createElement('div');
-      swatch.className = 'is-zone-swatch';
-      swatch.style.background = currentColor;
-      const currentColorName = MokuriColorNames.get(currentColor) || currentColor;
+      swatch.className = 'is-zone-swatch' + (isPaper ? ' is-open-paper' : '');
+      swatch.style.backgroundColor = currentColor;
+      const currentColorName = isPaper ? 'Open Paper' : MokuriColorNames.get(currentColor) || currentColor;
       swatch.title = currentColorName;
       swatch.setAttribute('aria-label', `${z.id}: ${currentColorName}`);
 
@@ -11328,6 +11597,15 @@ function buildInkStudioUI() {
         STATE.activeZone = z.id;
         buildInkStudioUI();
       });
+      row.addEventListener('keydown', event => {
+        if (event.key !== 'Enter' && event.key !== ' ') return;
+        event.preventDefault();
+        STATE.activeZone = z.id;
+        buildInkStudioUI();
+        const buttons = $('is-zone-content').querySelectorAll('button.is-pick-swatch');
+        const selected = Array.from(buttons).find(button => button.getAttribute('aria-pressed') === 'true');
+        if (selected) selected.focus();
+      });
       zoneContent.appendChild(row);
 
       // Expanded picker for active zone
@@ -11336,12 +11614,14 @@ function buildInkStudioUI() {
         const picker = document.createElement('div');
         picker.className = 'is-zone-picker';
         palette.colors.forEach((col, ci) => {
-          const ps = document.createElement('div');
+          const ps = document.createElement('button');
+          ps.type = 'button';
           ps.className = 'is-pick-swatch' + (typeof rawOverride === 'number' ? (rawOverride === ci ? ' active' : '') : (rawOverride === undefined || rawOverride === null) && ci === z.defaultPaletteSlot % palette.colors.length ? ' active' : '');
           ps.style.background = col;
           const colorName = MokuriColorNames.paletteName(palette, ci) || `Palette slot ${ci + 1}`;
           ps.title = colorName;
           ps.setAttribute('aria-label', colorName);
+          ps.setAttribute('aria-pressed', ps.classList.contains('active'));
           ps.addEventListener('click', (e) => {
             e.stopPropagation();
             pushUndo();
@@ -11357,9 +11637,23 @@ function buildInkStudioUI() {
             autoSave();
             MokuriAudio.playColorChange();
             freAdvance('color-zones');
+            if (e.detail === 0) zoneContent.querySelector('.is-pick-swatch.active')?.focus();
           });
           picker.appendChild(ps);
         });
+        const paperSwatch = document.createElement('button');
+        paperSwatch.type = 'button';
+        paperSwatch.className = 'is-pick-swatch is-open-paper' + (isPaper ? ' active' : '');
+        paperSwatch.style.backgroundColor = PAPER_TYPES[STATE.paperType].base;
+        paperSwatch.title = 'Open Paper — leave unprinted, revealing the selected paper';
+        paperSwatch.setAttribute('aria-label', 'Open Paper');
+        paperSwatch.setAttribute('aria-pressed', isPaper);
+        paperSwatch.addEventListener('click', e => {
+          e.stopPropagation();
+          setElementOpenPaper(el, [z.id]);
+          if (e.detail === 0) zoneContent.querySelector('.is-pick-swatch.active')?.focus();
+        });
+        picker.appendChild(paperSwatch);
         zoneContent.appendChild(picker);
 
         // Cross-palette accent swatches
@@ -11371,7 +11665,7 @@ function buildInkStudioUI() {
           aLabel.className = 'is-accent-label';
           aLabel.textContent = 'Accent';
           accentRow.appendChild(aLabel);
-          const normalizedOverride = typeof rawOverride === 'string'
+          const normalizedOverride = !isPaper && typeof rawOverride === 'string'
             ? MokuriColorNames.normalize(rawOverride)
             : null;
           const savedAccentIsSuggested = normalizedOverride && accents.some(accent =>
@@ -11439,6 +11733,7 @@ function buildInkStudioUI() {
           btn.className = 'is-bokashi-btn' + (currentBok === dir.id ? ' active' : '');
           btn.textContent = dir.label;
           btn.title = dir.title;
+          btn.disabled = isPaper;
           btn.addEventListener('click', (e) => {
             e.stopPropagation();
             pushUndo();
@@ -11460,9 +11755,18 @@ function buildInkStudioUI() {
       }
     });
 
+    const paperAllBtn = document.createElement('button');
+    paperAllBtn.type = 'button';
+    paperAllBtn.className = 'is-zone-reset';
+    paperAllBtn.textContent = 'Open Paper for all zones';
+    paperAllBtn.addEventListener('click', () =>
+      setElementOpenPaper(el, def.colorZones.map(zone => zone.id)));
+    zoneContent.appendChild(paperAllBtn);
+
     // Reset button
     if (el.colorOverrides && Object.keys(el.colorOverrides).length > 0) {
-      const resetBtn = document.createElement('div');
+      const resetBtn = document.createElement('button');
+      resetBtn.type = 'button';
       resetBtn.className = 'is-zone-reset';
       resetBtn.textContent = '↩ Reset to defaults';
       resetBtn.addEventListener('click', () => {
@@ -11920,7 +12224,7 @@ function selectBlockPlanKey(key) {
 }
 
 function toggleBlockPlanRole(block) {
-  if (!block || block.isAtmosphere || block.merged || block.role === 'key') return;
+  if (!block || block.openPaper || block.isAtmosphere || block.merged || block.role === 'key') return;
   const paperColors = new Set(STATE.blockPlan.paperRevealColors || []);
   if (block.role === 'ink') {
     paperColors.add(block.color);
@@ -12181,10 +12485,11 @@ function renderBlockPlanList() {
       ? 'Paper'
       : block.role === 'key' ? 'Key'
       : block.merged ? 'Combined' : 'Ink';
-    const roleLocked = block.isAtmosphere || block.merged || block.role === 'key';
+    const roleLocked = block.openPaper || block.isAtmosphere || block.merged || block.role === 'key';
     if (roleLocked) {
       role.classList.add('disabled');
-      role.title = block.merged
+      role.title = block.openPaper ? 'Open Paper is unprinted; choose ink in the Inking Workbench to change it'
+        : block.merged
         ? 'Separate this block before changing its role'
         : block.role === 'key' ? 'Synthetic key block; cannot be merged or reordered'
         : 'Atmosphere remains an ink block';
@@ -12410,15 +12715,21 @@ function appendBlockPlanKeyDetails(inspector) {
     const checkbox = document.createElement('input');
     checkbox.id = `bp-key-element-${element.id}`;
     checkbox.type = 'checkbox';
-    checkbox.checked = !settings.excludedElementIds.includes(element.id);
+    checkbox.checked = MokuriBlockPlan.getKeyBlockElementMode(settings, element.id, element) !== 'none';
     checkbox.addEventListener('change', () => {
+      if (element.paperOnly) {
+        const paperElementIds = settings.paperElementIds.filter(id => id !== element.id);
+        if (checkbox.checked) paperElementIds.push(element.id);
+        updateBlockPlanKeySettings({ paperElementIds });
+        return;
+      }
       const excluded = settings.excludedElementIds.filter(id => id !== element.id);
       if (!checkbox.checked) excluded.push(element.id);
       updateBlockPlanKeySettings({
         excludedElementIds: excluded,
       });
     });
-    label.append(checkbox, document.createTextNode(`${element.name} · #${element.id}`));
+    label.append(checkbox, document.createTextNode(`${element.name} · #${element.id}${element.paperOnly ? ' · Open Paper' : !element.hasInkFills ? ' · Outside contour only' : ''}`));
     sources.appendChild(label);
   });
   if (!elements.length) {
@@ -12836,7 +13147,7 @@ async function prepareBlockPlanKeyMasks(plan, settings, stillCurrent) {
   const masks = new Map();
   for (const element of MokuriBlockPlan.getKeyBlockElements(plan)) {
     if (!stillCurrent()) return masks;
-    const mode = MokuriBlockPlan.getKeyBlockElementMode(settings, element.id);
+    const mode = MokuriBlockPlan.getKeyBlockElementMode(settings, element.id, element);
     if (mode === 'none') continue;
     const cacheKey = JSON.stringify([element.id, mode === 'all' ? settings.widthMm : 0]);
     if (!cache.has(cacheKey)) {
@@ -15578,7 +15889,9 @@ function setupKeyboard() {
       return;
     }
     // Let form controls handle navigation, type-ahead, and Escape.
-    if (document.activeElement && ['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
+    if (document.activeElement?.closest(
+      'input, select, textarea, button, a[href], [role="button"], [contenteditable="true"]'
+    )) return;
 
     if (e.key === 'Delete' || e.key === 'Backspace') { deleteSelected(); e.preventDefault(); }
     // Tab: cycle selection through overlapping elements
@@ -16344,34 +16657,6 @@ async function init() {
 }
 
 init();
-
-// Register service worker for offline support (skip on localhost/file:// for fresh dev content)
-const _skipSW = location.hostname === '' || location.hostname === 'localhost' || location.hostname === '127.0.0.1';
-if ('serviceWorker' in navigator && !_skipSW) {
-  var _hadController = !!navigator.serviceWorker.controller; // true only on revisit, false on first install
-  navigator.serviceWorker.register('./sw.js').then(function(reg) {
-    // Force check for SW update on visibility
-    document.addEventListener('visibilitychange', function() {
-      if (!document.hidden && reg) reg.update();
-    });
-    // Listen for new SW waiting to activate
-    reg.addEventListener('updatefound', function() {
-      var newSW = reg.installing;
-      if (!newSW) return;
-      newSW.addEventListener('statechange', function() {
-        if (newSW.state === 'activated' && _hadController) {
-          // New SW active (update, not first install) — reload to pick up new assets.
-          // Loop guard: skip if we auto-reloaded very recently, so a misbehaving
-          // update cycle can never trap the user in an endless reload.
-          var lastReload = parseInt(sessionStorage.getItem('mokuri-last-reload') || '0', 10);
-          if (Date.now() - lastReload < 20000) return;
-          try { sessionStorage.setItem('mokuri-last-reload', String(Date.now())); } catch (e) {}
-          window.location.reload();
-        }
-      });
-    });
-  }).catch(() => {});
-}
 
 // Version check — sw.js is the single source of truth (skip on localhost/file://).
 if (!_skipSW) (function() {

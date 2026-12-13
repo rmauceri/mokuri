@@ -5,9 +5,20 @@
 
 const PrintEngine = (() => {
 
+  // A v1.15 worker can refresh engines before fetching the new shared helper.
+  const paintModel = globalThis.MokuriPaint || {
+    PAPER: 'paper',
+    isPaper: (element, zoneId) => element.colorOverrides?.[zoneId] === 'paper',
+    resolveOverride(override, colors) {
+      if (override === undefined || override === null) return null;
+      return typeof override === 'number'
+        ? colors[((override % colors.length) + colors.length) % colors.length] : override;
+    },
+  };
   // Caches — deterministic data that never changes between prints
   const _perturbCache = new Map();   // key: seed + amount + source path → perturbed d string
   const _paperTextureCache = new Map(); // key: `${paperTypeId}:${w}:${h}` → ImageData
+  const SVG_RENDER_TIMEOUT_MS = 10000;
 
   // ============================================================
   //  PRINT TUNING — overridable parameters for dev console
@@ -460,12 +471,11 @@ const PrintEngine = (() => {
       svgContent += `<g transform="${xform}" filter="url(#${wobbleId})"><g transform="${inner}" clip-path="url(#${elClipId})">`;
 
       const HANKO_VERMILLION = '#c23b22';
-      const resolveOv = (ov) => {
-        if (ov === undefined || ov === null) return null;
-        if (typeof ov === 'number') return palette.colors[ov % palette.colors.length];
-        return ov;
-      };
+      const resolveOv = ov => paintModel.resolveOverride(ov, palette.colors);
+      const isPaperZone = zoneId => paintModel.isPaper(el, zoneId);
       const zoneColor = (zoneId) => {
+        // White is neutral in the multiply impression, not a simulated paper pigment.
+        if (isPaperZone(zoneId)) return '#ffffff';
         if (isHanko && zoneId === 'char') return atmosphere.paperBase || '#f5f0e6';
         const ov = resolveOv(el.colorOverrides && el.colorOverrides[zoneId]);
         if (isHanko) return ov || HANKO_VERMILLION;
@@ -475,6 +485,7 @@ const PrintEngine = (() => {
 
       // Fills and pooled edges must fade together under bokashi.
       const zonePaintAttr = (zoneId, col = zoneColor(zoneId)) => {
+        if (isPaperZone(zoneId)) return '#ffffff';
         const bokDir = el.zoneBokashi && el.zoneBokashi[zoneId];
         if (!bokDir) return col;
         const gid = `bg${bokashiCount++}`;
@@ -497,12 +508,13 @@ const PrintEngine = (() => {
           const fill = zonePaintAttr(p.zone);
           const pd = perturb(p.d);
           const isCharZone = isHanko && p.zone === 'char';
+          const isPaper = isPaperZone(p.zone);
           const fr = p.fillRule ? ` fill-rule="${p.fillRule}"` : '';
-          if (!isCharZone && !skipEdge) {
+          if (!isCharZone && !isPaper && !skipEdge) {
             const edge = zonePaintAttr(p.zone, darken(col, 0.35));
             svgContent += `<path d="${pd}" fill="none" stroke="${edge}" stroke-width="${edgeWeight * effectScale}" stroke-linejoin="round" stroke-opacity="${edgeOpacity.toFixed(2)}"/>`;
           }
-          svgContent += `<path d="${pd}" fill="${fill}"${fr} fill-opacity="${isCharZone ? '0.95' : inkOpacity.toFixed(2)}" stroke="none"/>`;
+          svgContent += `<path d="${pd}" fill="${fill}"${fr} fill-opacity="${isPaper ? '1' : isCharZone ? '0.95' : inkOpacity.toFixed(2)}" stroke="none"${isPaper ? ' data-open-paper="true"' : ''}/>`;
         });
       };
 
@@ -514,22 +526,38 @@ const PrintEngine = (() => {
           const col = zoneColor(p.zone);
           const pd = perturb(p.d);
           const isCharZone = isHanko && p.zone === 'char';
+          const isPaper = isPaperZone(p.zone);
           if (p.type === 'fill') {
             const fill = zonePaintAttr(p.zone);
             const fr = p.fillRule ? ` fill-rule="${p.fillRule}"` : '';
-            if (isCharZone) {
-              svgContent += `<path d="${pd}" fill="${fill}"${fr} fill-opacity="0.95" stroke="none"/>`;
+            if (isCharZone || isPaper) {
+              svgContent += `<path d="${pd}" fill="${fill}"${fr} fill-opacity="${isPaper ? '1' : '0.95'}" stroke="none"${isPaper ? ' data-open-paper="true"' : ''}/>`;
             } else {
               const edge = zonePaintAttr(p.zone, darken(col, 0.3));
               svgContent += `<path d="${pd}" fill="${fill}"${fr} fill-opacity="${inkOpacity.toFixed(2)}" stroke="${edge}" stroke-width="${0.8 * effectScale}" stroke-opacity="${(0.4 * inkLoad.edgeMul).toFixed(2)}" stroke-linejoin="round"/>`;
             }
           } else if (p.type === 'stroke') {
             // Hanko strokes are carved-away lines — reveal paper, not ink
-            const strokeCol = isHanko ? (atmosphere.paperBase || '#f5f0e6') : darken(col, 0.30);
-            const strokeOpac = isHanko ? '0.95' : '0.85';
-            svgContent += `<path d="${pd}" fill="none" stroke="${strokeCol}" stroke-width="${p.strokeWidth || 1.5}" stroke-opacity="${strokeOpac}" stroke-linecap="round" stroke-linejoin="round"/>`;
+            const strokeCol = isPaper ? '#ffffff' : isHanko ? (atmosphere.paperBase || '#f5f0e6') : darken(col, 0.30);
+            const strokeOpac = isPaper ? '1' : isHanko ? '0.95' : '0.85';
+            svgContent += `<path d="${pd}" fill="none" stroke="${strokeCol}" stroke-width="${p.strokeWidth || 1.5}" stroke-opacity="${strokeOpac}" stroke-linecap="round" stroke-linejoin="round"${isPaper ? ' data-open-paper="true"' : ''}/>`;
           }
         });
+      }
+
+      const maskCarveEffects = Object.values(el.colorOverrides || {}).includes(paintModel.PAPER)
+        && ((el.carvePattern && el.carvePattern !== 'none' && !isBlock) || el.carveStrokes?.length);
+      if (maskCarveEffects) {
+        const maskId = `pe-ink-only-${el.id}`;
+        const shapes = blockPaths.concat(isBlock ? [] : overlayPaths).map(p => {
+          const paint = isPaperZone(p.zone) ? '#000' : '#fff';
+          const fr = p.fillRule ? ` fill-rule="${p.fillRule}"` : '';
+          return p.type === 'fill'
+            ? `<path d="${perturb(p.d)}" fill="${paint}"${fr}/>`
+            : `<path d="${perturb(p.d)}" fill="none" stroke="${paint}" stroke-width="${p.strokeWidth || 1.5}" stroke-linecap="round" stroke-linejoin="round"/>`;
+        }).join('');
+        bokashiDefs += `<mask id="${maskId}" maskUnits="userSpaceOnUse" x="${vb[0]}" y="${vb[1]}" width="${vb[2]}" height="${vb[3]}">${shapes}</mask>`;
+        svgContent += `<g mask="url(#${maskId})">`;
       }
 
       // Carve pattern for this element — texture from the carved block surface
@@ -589,6 +617,7 @@ const PrintEngine = (() => {
         });
       }
 
+      if (maskCarveEffects) svgContent += '</g>';
       svgContent += '</g></g>';
       await new Promise(r => setTimeout(r, 0));
     }
@@ -896,30 +925,36 @@ const PrintEngine = (() => {
     const url = URL.createObjectURL(blob);
 
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => {
-        URL.revokeObjectURL(url);
-        resolve(false); // treat timeout as blank
-      }, 10000);
-
+      let settled = false;
       const img = new Image();
-      img.onload = () => {
+      const finish = (drew, error) => {
+        if (settled) return;
+        settled = true;
         clearTimeout(timer);
-        const hasContent = svgImageHasContent(img);
-        if (hasContent) {
-          ctx.globalCompositeOperation = 'multiply';
-          ctx.globalAlpha = opacity;
-          ctx.drawImage(img, 0, 0, w, h);
+        img.onload = img.onerror = null;
+        URL.revokeObjectURL(url);
+        if (error) reject(error);
+        else resolve(drew);
+      };
+      const timer = setTimeout(() => finish(false), SVG_RENDER_TIMEOUT_MS);
+      img.onload = () => {
+        if (settled) return;
+        try {
+          const hasContent = svgImageHasContent(img);
+          if (hasContent) {
+            ctx.globalCompositeOperation = 'multiply';
+            ctx.globalAlpha = opacity;
+            ctx.drawImage(img, 0, 0, w, h);
+          }
+          finish(hasContent);
+        } catch (error) {
+          finish(false, error);
+        } finally {
           ctx.globalAlpha = 1.0;
           ctx.globalCompositeOperation = 'source-over';
         }
-        URL.revokeObjectURL(url);
-        resolve(hasContent);
       };
-      img.onerror = () => {
-        clearTimeout(timer);
-        URL.revokeObjectURL(url);
-        resolve(false); // treat error as blank — caller will retry
-      };
+      img.onerror = () => finish(false);
       img.src = url;
     });
   }
@@ -985,6 +1020,8 @@ const PrintEngine = (() => {
       }
     }
 
+    // Each SVG resolves ordered paper knockouts before multiply compositing.
+    // Never clear the accumulated impressions: earlier misregistered ink must survive.
     // Step 3 — Post-processing (intensity scaled by paper type)
     const paperBase = paperBaseFromType(paperType);
     applyInkBleed(ctx, w, h, paperBase, paperType);
@@ -1362,6 +1399,7 @@ const PrintEngine = (() => {
   }
 
   return {
+    paintVersion: 1,
     print, exportPng, applyPresentation,
     // Dev tuning interface
     get tuning() { return _printTuning; },

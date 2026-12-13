@@ -1,12 +1,13 @@
-// Mokuri Studio — Service Worker (cache-first with background update)
-// KEEP IN SYNC with MOKURI_VERSION in index.html (mokuri-v115 → 1.15)
-const CACHE_NAME = 'mokuri-v115';
+// Mokuri Studio — Service Worker (atomic, versioned offline app shell)
+// KEEP IN SYNC with MOKURI_VERSION in index.html (mokuri-v116 → 1.16)
+const CACHE_NAME = 'mokuri-v116';
 const APP_SHELL = [
   './',
   './index.html',
   './manifest.json',
   './manifest.dev.json',
   './print-engine.js',
+  './paint.js',
   './block-plan-engine.js',
   './audio-engine.js',
   './assets/elements.js',
@@ -35,7 +36,9 @@ const APP_SHELL = [
 self.addEventListener('install', (e) => {
   e.waitUntil(
     caches.open(CACHE_NAME)
-      .then(cache => cache.addAll(APP_SHELL))
+      .then(cache => cache.addAll(APP_SHELL.map(path =>
+        new Request(new URL(path, self.location.href), { cache: 'reload', redirect: 'error' })
+      )))
       .then(() => self.skipWaiting())
   );
 });
@@ -52,25 +55,15 @@ self.addEventListener('activate', (e) => {
   );
 });
 
-// Fetch: cache-first, fallback to network, update cache in background
+const APP_SHELL_URLS = new Set(APP_SHELL.map(path => new URL(path, self.location.href).href));
+
+// Installed shell entries never refresh independently. A new worker installs the next set.
 self.addEventListener('fetch', (e) => {
-  // Only handle same-origin GET requests
   if (e.request.method !== 'GET') return;
-  if (!e.request.url.startsWith(self.location.origin)) return;
-
+  if (!APP_SHELL_URLS.has(e.request.url)) return;
   e.respondWith(
-    caches.match(e.request).then(cached => {
-      // Serve from cache immediately if available
-      const fetchPromise = fetch(e.request).then(response => {
-        // Update cache with fresh copy (stale-while-revalidate)
-        if (response.ok) {
-          const clone = response.clone();
-          caches.open(CACHE_NAME).then(cache => cache.put(e.request, clone));
-        }
-        return response;
-      }).catch(() => cached); // Network failure: fall back to cached version
-
-      return cached || fetchPromise;
-    })
+    caches.open(CACHE_NAME)
+      .then(cache => cache.match(e.request))
+      .then(cached => cached || fetch(e.request))
   );
 });

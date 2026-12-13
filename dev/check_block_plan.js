@@ -1,7 +1,10 @@
 // Run with Node.js: node dev\check_block_plan.js
 (async function () {
   'use strict';
-  if (typeof require === 'function') require('..\\block-plan-engine.js');
+  if (typeof require === 'function') {
+    require('..\\paint.js');
+    require('..\\block-plan-engine.js');
+  }
 
   const engine = globalThis.MokuriBlockPlan;
   const identity = [1, 0, 0, 1, 0, 0];
