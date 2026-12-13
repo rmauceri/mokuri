@@ -1,0 +1,6 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "redirects": [
+    { "source": "/p2b", "destination": "/p2b/", "permanent": true }
+  ]
+}

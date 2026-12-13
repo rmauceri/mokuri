@@ -1,6 +1,6 @@
 // Mokuri Studio — Service Worker (atomic, versioned offline app shell)
-// KEEP IN SYNC with MOKURI_VERSION in index.html (mokuri-v116 → 1.16)
-const CACHE_NAME = 'mokuri-v116';
+// KEEP IN SYNC with MOKURI_VERSION in index.html (mokuri-v118 → 1.18)
+const CACHE_NAME = 'mokuri-v118';
 const APP_SHELL = [
   './',
   './index.html',
@@ -57,6 +57,7 @@ self.addEventListener('activate', (e) => {
 
 const APP_SHELL_URLS = new Set(APP_SHELL.map(path => new URL(path, self.location.href).href));
 
+// Only this app's shell is handled; Photo to Blocks keeps its own worker.
 // Installed shell entries never refresh independently. A new worker installs the next set.
 self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET') return;

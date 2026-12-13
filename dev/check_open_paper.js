@@ -223,6 +223,7 @@ async function checkPrintReliability() {
 
 async function checkOfflineUpdates() {
   const workerSource = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
+  const cacheName = workerSource.match(/const CACHE_NAME = '([^']+)'/)[1];
   const handlers = {}, entries = new Map(), installedRequests = [];
   let fetches = 0, skipped = false, rejectInstall = false;
   const cache = {
@@ -244,7 +245,7 @@ async function checkOfflineUpdates() {
     caches: {
       open: async () => cache,
       match() { throw new Error('Must not search other versions'); },
-      keys: async () => ['mokuri-v115', 'mokuri-v116', 'unrelated'],
+      keys: async () => ['mokuri-v115', cacheName, 'unrelated'],
       delete: async key => { assert.equal(key, 'mokuri-v115'); },
     },
     fetch: async () => { fetches++; throw new Error('Offline'); },
@@ -273,6 +274,11 @@ async function checkOfflineUpdates() {
   assert.equal(await dispatch('fetch', {
     request: new Request('https://mokuri.test/index.html?_update=123'),
   }), undefined, 'Explicit retry navigation bypasses the cached shell');
+  for (const resource of ['p2b', 'p2b/', 'p2b/app.js', 'p2b/sw.js']) {
+    assert.equal(await dispatch('fetch', {
+      request: new Request('https://mokuri.test/' + resource),
+    }), undefined, 'Photo to Blocks stays outside the Mokuri app-shell worker');
+  }
 
   const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
   const scripts = Array.from(html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/g), match => match[1]);

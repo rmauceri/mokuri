@@ -23,20 +23,22 @@ cleans up on errors, and ignores late callbacks after a timeout.
 
 The saved zone override is the semantic string `'paper'`, independent of palette
 slots and literal accent colors. Existing compositions and pale pigments remain
-unchanged. Files using this choice require Mokuri 1.16 or later. Bokashi settings
+unchanged. Files using this choice require Mokuri 1.18 or later. Bokashi settings
 are retained but inactive on paper zones. Block Plan maps these regions to an
 optional, non-ink Open Paper reference and permits an opt-in outside key contour
 for an entirely paper element. Paper-filled forms with ink strokes remain
 ink-bearing sources, using outside contours when no ink-filled regions exist.
-Keyboard navigation through zone controls does not invoke workspace shortcuts.
+Focused zone controls do not invoke workspace shortcuts, but keyboard/Tab focus
+recovery and consistent navigation across workbenches remain unresolved.
 See `docs/block-plan-feature.md`.
 
 PWA installs cache a complete app shell before activation; installed shell
 entries are immutable within that version and never read from another version's
-cache. During the 1.15-to-1.16 transition, a mixed set of app files pauses startup
+cache. During the upgrade to 1.18, a mixed set of app files pauses startup
 with a reload/reconnect notice before opening compositions. Engines retain a
 small compatibility resolver for old cached HTML that has not loaded `paint.js`.
-The pending app/cache version remains 1.16 / `mokuri-v116`.
+The app/cache version is 1.18 / `mokuri-v118`. Photo to Blocks keeps its own
+service worker and is not intercepted by this app-shell cache.
 
 Run `node dev/check_open_paper.js` for model, print-pipeline, keyboard, offline
 update, and Block Plan regressions. With

@@ -2213,5 +2213,9 @@
     KEY_BLOCK_WIDTH_MM: Object.freeze(KEY_BLOCK_WIDTH_MM),
     makeLayout,
     mirrorRect,
+    physicalKentoSvg,
+    guideGeometrySvg,
+    blockColorName,
+    colorLuminance,
   });
 })(typeof window !== 'undefined' ? window : globalThis);
