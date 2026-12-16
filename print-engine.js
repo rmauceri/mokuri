@@ -273,12 +273,12 @@ const PrintEngine = (() => {
 
     // Atmosphere layer (sky, ground, mist) — rendered first, behind elements
     if (atmosphere.sky || atmosphere.ground || atmosphere.mist) {
-      const horizonY = paperH * (atmosphere.horizon || 0.62);
+      const horizonY = paperH * (atmosphere.horizon ?? 0.62);
       let atmoDefs = '';
       let atmoBody = '';
 
       // Sky
-      if (atmosphere.sky && atmosphere.sky.stops) {
+      if (atmosphere.sky && atmosphere.sky.stops && horizonY > 0) {
         const gid = 'pe-sky';
         atmoDefs += `<linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1">`;
         atmosphere.sky.stops.forEach(s => {
@@ -287,7 +287,7 @@ const PrintEngine = (() => {
         atmoDefs += `</linearGradient>`;
         const segs = 12;
         let skyPath = `M0,0 L${paperW},0 L${paperW},${horizonY}`;
-        if (atmosphere.smoothHorizon) {
+        if (atmosphere.smoothHorizon || horizonY === paperH) {
           skyPath += ` L0,${horizonY}`;
         } else {
           for (let i = segs; i >= 0; i--) {
@@ -301,7 +301,7 @@ const PrintEngine = (() => {
       }
 
       // Ground
-      if (atmosphere.ground && atmosphere.ground.stops) {
+      if (atmosphere.ground && atmosphere.ground.stops && horizonY < paperH) {
         const gid = 'pe-ground';
         atmoDefs += `<linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1">`;
         atmosphere.ground.stops.forEach(s => {
@@ -310,7 +310,7 @@ const PrintEngine = (() => {
         atmoDefs += `</linearGradient>`;
         const segs = 12;
         let gPath = `M0,${paperH} L${paperW},${paperH} L${paperW},${horizonY}`;
-        if (atmosphere.smoothHorizon) {
+        if (atmosphere.smoothHorizon || horizonY === 0) {
           gPath += ` L0,${horizonY}`;
         } else {
           for (let i = segs; i >= 0; i--) {

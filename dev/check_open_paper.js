@@ -191,6 +191,87 @@ async function checkPrintReliability() {
   assert.ok(svg.indexOf('M20 20H80V80H20Z') < svg.indexOf('M40 40H60V60H40Z'),
     'Later ink stays above the paper knockout inside each impression');
 
+  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  const thumbnailSource = html.slice(
+    html.indexOf('function generateThumbnailSvg('), html.indexOf('\nfunction relativeTime(')
+  );
+  const thumbnails = vm.createContext({
+    PAPER_TYPES: { kozo: { base: '#f5f0e6' } },
+    PALETTES: { edo: { colors: ['#123456'] } },
+  });
+  vm.runInContext(thumbnailSource, thumbnails);
+  for (const [horizon, expected] of [[0, 0], [0.3, 0.3], [1, 1], [undefined, 0.62], [null, 0.62]]) {
+    const atmosphere = { horizon, smoothHorizon: true };
+    const stops = [{ offset: 0, color: '#7a7a80', opacity: 1 },
+      { offset: 1, color: '#7a7a80', opacity: 0 }];
+    for (const field of ['sky', 'ground']) {
+      const rendered = await context.engine.checks.renderColoredSvg(
+        [], { colors: ['#123456'] }, 100, 100, 1, null, null,
+        { ...atmosphere, [field]: { stops } }, [], '#f5f0e6', {}
+      );
+      const id = field === 'sky' ? 'pe-sky' : 'pe-ground';
+      const path = rendered.match(new RegExp(`<path d="([^"]+)" fill="url\\(#${id}\\)"`));
+      if (field === 'sky' && expected === 0 || field === 'ground' && expected === 1) {
+        assert.equal(path, null, `${field} has no area at horizon ${horizon}`);
+      } else {
+        assert.ok(path[1].includes(`L100,${100 * expected} L0,${100 * expected}`),
+          `${field} print preserves horizon ${horizon}`);
+      }
+    }
+    const thumbnail = thumbnails.generateThumbnailSvg({
+      paperW: 100, paperH: 100, background: 'day', foreground: 'stone', horizon,
+    });
+    const y = Math.round(120 * expected);
+    assert.ok(thumbnail.includes(`<rect width="120" height="${y}"`),
+      `Background thumbnail preserves horizon ${horizon}`);
+    assert.ok(thumbnail.includes(`<rect y="${y}" width="120" height="${120 - y}"`),
+      `Foreground thumbnail preserves horizon ${horizon}`);
+  }
+
+  const layer = { innerHTML: '' };
+  const stops = [{ offset: 0, color: '#7a7a80', opacity: 0 },
+    { offset: 1, color: '#7a7a80', opacity: 1 }];
+  const workspace = vm.createContext({
+    $: () => layer,
+    STATE: { viewMode: 'ink', paperW: 100, paperH: 100,
+      background: 'day', foreground: 'water', mist: 0 },
+    BACKGROUND_TYPES: { day: { stops } },
+    FOREGROUND_TYPES: { water: { stops } },
+    generateWaterRipples: () => '<path id="test-ripples"/>',
+  });
+  vm.runInContext(html.slice(
+    html.indexOf('function renderAtmosphere()'), html.indexOf('\n}', html.indexOf('function renderAtmosphere()')) + 2
+  ), workspace);
+  context.generateWaterRipples = () => '<path id="test-ripples"/>';
+  for (const smoothHorizon of [false, true]) {
+    for (const horizon of [0, 0.01, 0.5, 0.99, 1]) {
+      Object.assign(workspace.STATE, { horizon, smoothHorizon });
+      workspace.renderAtmosphere();
+      const printed = await context.engine.checks.renderColoredSvg(
+        [], { colors: ['#123456'] }, 100, 100, 1, null, null,
+        { horizon, smoothHorizon, sky: { stops }, ground: { stops }, groundType: 'water' },
+        [], '#f5f0e6', {}
+      );
+      for (const [markup, prefix] of [[layer.innerHTML, 'atmo'], [printed, 'pe']]) {
+        const skyId = prefix === 'pe' ? 'pe-sky' : 'atmo-sky-grad';
+        const groundId = prefix === 'pe' ? 'pe-ground' : 'atmo-ground-grad';
+        const pathFor = id => markup.match(new RegExp(`<path d="([^"]+)" fill="url\\(#${id}\\)"`));
+        const sky = pathFor(skyId), ground = pathFor(groundId);
+        assert.equal(!!sky, horizon > 0, `${prefix}: background endpoint visibility`);
+        assert.equal(!!ground, horizon < 1, `${prefix}: foreground endpoint visibility`);
+        assert.equal(markup.includes('test-ripples'), horizon < 1, `${prefix}: no collapsed water ripples`);
+        if (horizon === 0) assert.equal(ground[1], 'M0,100 L100,100 L100,0 L0,0 Z');
+        else if (horizon === 1) assert.equal(sky[1], 'M0,0 L100,0 L100,100 L0,100 Z');
+        else for (const path of [sky[1], ground[1]]) {
+          assert.equal((path.match(/ L/g) || []).length, smoothHorizon ? 3 : 15,
+            `${prefix}: interior horizon shape remains unchanged`);
+        }
+        assert.ok(markup.includes('stop-opacity="0"') && markup.includes('stop-opacity="1"'),
+          `${prefix}: bokashi stops preserved`);
+      }
+    }
+  }
+
   const stock = new Uint8ClampedArray([245, 240, 230, 255, 245, 240, 230, 255]);
   let pixels, impression = 0, reads = 0;
   const output = {

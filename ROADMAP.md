@@ -1,5 +1,15 @@
 # Mokuri — Roadmap
 
+## Atmosphere Horizon Endpoints
+
+Ink preview and Pull Print treat 0% as full-sheet foreground and 100% as
+full-sheet background, without a wavy horizon at the paper edge. The collapsed
+field is omitted, including foreground water ripples at 100%. Interior horizons
+retain their existing organic or smooth edge; bokashi and mist remain unchanged.
+Printing and gallery thumbnails preserve 0% instead of replacing it with the
+default horizon.
+Released in app/cache version 1.19 / `mokuri-v119`.
+
 ## Open Paper Zone Paint
 
 The Inking Workbench offers **Open Paper** after each palette's ink swatches,
@@ -37,7 +47,7 @@ entries are immutable within that version and never read from another version's
 cache. During the upgrade to 1.18, a mixed set of app files pauses startup
 with a reload/reconnect notice before opening compositions. Engines retain a
 small compatibility resolver for old cached HTML that has not loaded `paint.js`.
-The app/cache version is 1.18 / `mokuri-v118`. Photo to Blocks keeps its own
+Open Paper shipped in app/cache version 1.18 / `mokuri-v118`. Photo to Blocks keeps its own
 service worker and is not intercepted by this app-shell cache.
 
 Run `node dev/check_open_paper.js` for model, print-pipeline, keyboard, offline

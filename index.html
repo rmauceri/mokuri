@@ -4707,7 +4707,7 @@ rebuildElementMap();
 // ============================================================
 //  VERSION
 // ============================================================
-const MOKURI_VERSION = '1.18';
+const MOKURI_VERSION = '1.19';
 
 // ============================================================
 //  FEEDBACK
@@ -5959,7 +5959,7 @@ function renderAtmosphere() {
   let bodySvg = '';
 
   // Background gradient — fills from top to horizon
-  if (skyType && skyType.stops) {
+  if (skyType && skyType.stops && horizonY > 0) {
     const gid = 'atmo-sky-grad';
     defsSvg += `<linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1">`;
     skyType.stops.forEach(s => {
@@ -5969,7 +5969,7 @@ function renderAtmosphere() {
     // Horizon edge — organic wobble for landscapes, clean line for interiors
     const segments = 12;
     let skyPath = `M0,0 L${W},0 L${W},${horizonY}`;
-    if (STATE.smoothHorizon) {
+    if (STATE.smoothHorizon || horizonY === H) {
       skyPath += ` L0,${horizonY}`;
     } else {
       for (let i = segments; i >= 0; i--) {
@@ -5983,7 +5983,7 @@ function renderAtmosphere() {
   }
 
   // Foreground gradient — fills from horizon to bottom
-  if (groundType && groundType.stops) {
+  if (groundType && groundType.stops && horizonY < H) {
     const gid = 'atmo-ground-grad';
     defsSvg += `<linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1">`;
     groundType.stops.forEach(s => {
@@ -5993,7 +5993,7 @@ function renderAtmosphere() {
     // Horizon edge — organic wobble for landscapes, clean line for interiors
     const segments = 12;
     let groundPath = `M0,${H} L${W},${H} L${W},${horizonY}`;
-    if (STATE.smoothHorizon) {
+    if (STATE.smoothHorizon || horizonY === 0) {
       groundPath += ` L0,${horizonY}`;
     } else {
       for (let i = segments; i >= 0; i--) {
@@ -7838,13 +7838,13 @@ function generateThumbnailSvg(data) {
   const bgType = data.background || data.sky;
   if (bgType && bgType !== 'none') {
     const cols = { dawn: '#e8a87c', day: '#87ceeb', dusk: '#c47a90', night: '#1a1a3a', overcast: '#8a8a98', warm: '#c9a84c', sakura: '#e8a0b8', haze: '#c8b890', aizuri: '#1a3a6a', akane: '#c24a3a', shallows: '#3a6a7a', moss: '#2a3a20' };
-    const hy = Math.round((data.horizon || 0.62) * vh);
+    const hy = Math.round((data.horizon ?? 0.62) * vh);
     s += `<rect width="${vw}" height="${hy}" fill="${cols[bgType] || '#87ceeb'}" opacity="0.3"/>`;
   }
   const fgType = data.foreground || data.ground;
   if (fgType && fgType !== 'none') {
     const cols = { earth: '#8b6b4a', grass: '#4a6a3a', snow: '#d8dce8', sand: '#c4a868', water: '#2a5a7a', stone: '#7a7a80', shallows: '#3a6a7a', moss: '#2a3a20' };
-    const hy = Math.round((data.horizon || 0.62) * vh);
+    const hy = Math.round((data.horizon ?? 0.62) * vh);
     s += `<rect y="${hy}" width="${vw}" height="${vh - hy}" fill="${cols[fgType] || '#8b6b4a'}" opacity="0.3"/>`;
   }
 
