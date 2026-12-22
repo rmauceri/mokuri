@@ -4707,7 +4707,7 @@ rebuildElementMap();
 // ============================================================
 //  VERSION
 // ============================================================
-const MOKURI_VERSION = '1.19';
+const MOKURI_VERSION = '1.20';
 
 // ============================================================
 //  FEEDBACK
@@ -12577,8 +12577,7 @@ function renderBlockPlanList() {
   guideCard.append(includeGuide, guideIcon, guideCopy, guideSide);
   guideCard.addEventListener('click', () => {
     _blockPlanMergeSourceKey = null;
-    _blockPlanSelectedKey = BLOCK_PLAN_GUIDE_KEY;
-    renderBlockPlanWorkspace(false);
+    selectBlockPlanKey(BLOCK_PLAN_GUIDE_KEY);
   });
   list.appendChild(guideCard);
 }
@@ -13213,10 +13212,10 @@ async function renderBlockPlanKeyThumbnail(swatch) {
 
 async function renderBlockPlanPreview() {
   const previewSerial = ++_blockPlanKeyPreviewSerial;
-  const guideSelected = blockPlanGuideSelected();
+  const guideSelected = blockPlanGuideSelected() && _blockPlanView !== 'physical-proof';
   document.querySelectorAll('[data-bp-view]').forEach(button => {
-    button.classList.toggle('active', button.dataset.bpView === _blockPlanView);
-    button.disabled = guideSelected;
+    button.classList.toggle('active', !guideSelected && button.dataset.bpView === _blockPlanView);
+    button.disabled = guideSelected && button.dataset.bpView !== 'physical-proof';
   });
   $('bp-guides').classList.toggle('active', _blockPlanGuides);
   $('bp-guides').disabled = guideSelected;
@@ -13307,7 +13306,7 @@ function calculateBlockPlanPreviewFitWidth() {
 }
 
 function blockPlanPreviewSize() {
-  if (blockPlanGuideSelected()) {
+  if (blockPlanGuideSelected() && _blockPlanView !== 'physical-proof') {
     const page = calculateBlockPlanPrintLayout(_blockPlanPage).page;
     return { width: page.width, height: page.height };
   }

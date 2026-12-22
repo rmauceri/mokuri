@@ -879,17 +879,24 @@
 
     const previewJob = new Function('normalizer', `
       let _blockPlanKeyPreviewSerial = 0, _blockPlanRenderSerial = 0;
-      let _blockPlanView = 'keep', resolveMasks;
-      const _blockPlan = { blocks: [{ id: 'key-block', key: 'key-block', role: 'key' }] };
+      let _blockPlanView = 'keep', resolveMasks, guideSelected = false;
+      const _blockPlan = { blocks: [{ id: 'key-block', key: 'key-block', role: 'key' }],
+        layout: { block: { width: 9, height: 12 } } };
       const _blockPlanTransfer = 'hanshita', _blockPlanGuides = false;
+      const _blockPlanPage = 'letter';
+      const BLOCK_PLAN_PREVIEW_PAGE_GAP = 0.2;
       const STATE = { blockPlan: { keyBlock: normalizer() } };
       const master = { style: {}, innerHTML: '', appendChild() {} };
       const control = { classList: { toggle() {} } };
+      const buttons = ['physical-proof', 'keep', 'carve-away'].map(bpView => ({
+        dataset: { bpView }, classList: { toggle(name, value) { this[name] = value; } },
+      }));
       const $ = id => id === 'bp-master' ? master : control;
-      const document = { querySelectorAll: () => [] };
-      const blockPlanGuideSelected = () => false;
-      const selectedBlockPlanBlock = () => _blockPlan.blocks[0];
-      const blockPlanPreviewSize = () => ({ width: 9, height: 12 });
+      const document = { querySelectorAll: () => buttons };
+      const blockPlanGuideSelected = () => guideSelected;
+      const selectedBlockPlanBlock = () => guideSelected ? null : _blockPlan.blocks[0];
+      const calculateBlockPlanPrintLayout = () => ({ page: { width: 8.5, height: 11 }, pageCount: 1 });
+      const blockPlanGuideHtml = () => 'carving guide';
       const blockPlanIncluded = () => true;
       const updateBlockPlanPreviewZoom = () => {};
       const blockPlanPrintPreviewHtml = () => '<svg>key transfer</svg>';
@@ -900,9 +907,13 @@
       };
       ${source.slice(source.indexOf('async function renderBlockPlanPreview('),
         source.indexOf('function calculateBlockPlanPreviewFitWidth('))}
+      ${source.slice(source.indexOf('function blockPlanPreviewSize('),
+        source.indexOf('function updateBlockPlanPreviewZoom('))}
       return {
         renderBlockPlanPreview, html: () => master.innerHTML,
         physical: () => { _blockPlanView = 'physical-proof'; },
+        guide: () => { guideSelected = true; _blockPlanView = 'keep'; },
+        buttons, size: blockPlanPreviewSize,
         finish: () => resolveMasks(new Map()),
       };
     `)(engine.normalizeKeyBlockSettings);
@@ -914,6 +925,41 @@
     await waiting;
     assert.equal(previewJob.html(), currentPreview, 'Late mask results cannot overwrite a newer preview');
     assert.ok(currentPreview.includes('physical-proof'));
+    previewJob.guide();
+    await previewJob.renderBlockPlanPreview();
+    assert.ok(previewJob.html().includes('carving guide'));
+    assert.equal(previewJob.buttons[0].disabled, false, 'Physical Proof remains available on the guide');
+    assert.ok(previewJob.buttons.slice(1).every(button => button.disabled));
+    assert.ok(previewJob.buttons.every(button => !button.classList.active),
+      'Guide preview does not incorrectly highlight Block Surface');
+    assert.deepEqual(previewJob.size(), { width: 8.5, height: 11 });
+    previewJob.physical();
+    await previewJob.renderBlockPlanPreview();
+    assert.ok(previewJob.html().includes('physical-proof'), 'Proof overrides selected guide preview');
+    assert.deepEqual(previewJob.size(), { width: 9, height: 12 },
+      'Proof uses block proportions rather than guide-page proportions');
+    assert.equal(previewJob.buttons[0].classList.active, true);
+    previewJob.guide();
+    await previewJob.renderBlockPlanPreview();
+    assert.ok(previewJob.html().includes('carving guide'), 'Reselecting guide returns to its page');
+    const guideClick = new Function(`
+      let _blockPlanView = 'physical-proof', _blockPlanMaster = 'carve-away';
+      let _blockPlanSelectedKey = 'guide', _blockPlanMergeSourceKey = 'ink';
+      const BLOCK_PLAN_GUIDE_KEY = 'guide';
+      let click, renders = 0;
+      const guideCard = { addEventListener(name, handler) { click = handler; } };
+      const localStorage = { setItem() {} };
+      const renderBlockPlanWorkspace = () => { renders++; };
+      ${source.slice(source.indexOf('function selectBlockPlanKey('),
+        source.indexOf('function toggleBlockPlanRole('))}
+      ${source.slice(source.indexOf("guideCard.addEventListener('click'"),
+        source.indexOf('  list.appendChild(guideCard);'))}
+      click();
+      return { view: _blockPlanView, selected: _blockPlanSelectedKey,
+        merge: _blockPlanMergeSourceKey, renders };
+    `)();
+    assert.deepEqual(guideClick, { view: 'keep', selected: 'guide', merge: null, renders: 1 },
+      'Actual guide-card click exits Physical Proof using the shared block selection handler');
     console.log('Block Plan key: geometry, transfer, visibility, frame, and control checks passed');
     const guideFunctions = source.slice(
       source.indexOf('function escapeBlockPlanHtml('),

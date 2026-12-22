@@ -201,6 +201,9 @@ not change the print engine, app shell, or Block Plan engine.
 
 The dev harness has graduated into the first production integration milestone.
 
+- **Proof from the guide:** Physical Proof remains available with the Carve &
+  Inking Guide selected and shows the full proof at block proportions. Select
+  the guide again to return to its printable page.
 - **Single entry point:** `Edit Block Plan` in the Inking Workbench immediately
   generates or refreshes the physical block proposal.
 - **Responsive full-screen workspace:** Block list, physical preview, and

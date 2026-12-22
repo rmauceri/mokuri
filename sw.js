@@ -1,6 +1,6 @@
 // Mokuri Studio — Service Worker (atomic, versioned offline app shell)
-// KEEP IN SYNC with MOKURI_VERSION in index.html (mokuri-v119 → 1.19)
-const CACHE_NAME = 'mokuri-v119';
+// KEEP IN SYNC with MOKURI_VERSION in index.html (mokuri-v120 → 1.20)
+const CACHE_NAME = 'mokuri-v120';
 const APP_SHELL = [
   './',
   './index.html',
